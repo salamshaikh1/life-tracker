@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Daily Life Tracker</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#4f46e5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Life Tracker">
+<meta name="claude:search" content="Personal daily life tracker and planner for tasks, habits, workouts, water and food intake, tomorrow planning and weekly progress. Clean light and dark interface.">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1b1d22;--mut:#6b7280;--ac:#4f46e5;--bd:#e5e7eb;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1115;--card:#181b22;--tx:#eceef3;--mut:#9aa3b2;--ac:#818cf8;--bd:#2a2e38;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f1115;--card:#181b22;--tx:#eceef3;--mut:#9aa3b2;--ac:#818cf8;--bd:#2a2e38;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--tx);padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+main{max-width:980px;margin:auto;padding:16px}
+h1{font-size:22px;margin:0}h2{font-size:16px;margin:0 0 10px}
+p{margin:8px 0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.row2{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;min-width:0}
+.big{font-size:32px;font-weight:700}
+.mut{color:var(--mut);font-size:13px}
+button{font:inherit;cursor:pointer;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;padding:6px 12px}
+button:disabled{opacity:.45;cursor:default}
+button.p{background:var(--ac);border-color:var(--ac);color:#fff}
+button.x{border:0;background:none;color:var(--mut);padding:2px 6px}
+input,select,textarea{font:inherit;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:7px 9px;min-width:0}
+textarea{width:100%;min-height:80px}
+input,select,textarea{font-size:16px}
+@media (max-width:600px){main{padding:12px}h1{font-size:19px}button{min-height:40px}.card{padding:14px}}
+form{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--bd)}
+.row:last-child{border-bottom:0}
+.row .t{flex:1;min-width:0}
+.done .t{text-decoration:line-through;color:var(--mut)}
+.bar{height:8px;background:var(--bd);border-radius:99px;overflow:hidden;margin-top:8px}
+.bar>i{display:block;height:100%;background:var(--ac);transition:width .4s}
+.week{display:flex;gap:10px;height:150px}
+.col{flex:1;display:flex;flex-direction:column;align-items:center;font-size:11px;color:var(--mut)}
+.colbar{flex:1;width:100%;display:flex;align-items:flex-end}
+.colbar i{display:block;width:100%;background:var(--ac);border-radius:6px 6px 2px 2px;min-height:3px;transition:height .4s}
+.cal{display:grid;grid-template-columns:repeat(10,1fr);gap:5px}
+.cal i{aspect-ratio:1;border-radius:5px;display:block}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="coach" style="display:none;position:fixed;right:12px;bottom:12px;width:min(340px,calc(100vw - 24px));max-height:90vh;overflow:auto;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:14px;padding:12px;z-index:50;box-shadow:0 10px 30px rgba(0,0,0,.25)">
+<div class="row2" style="justify-content:space-between"><b>AI form coach</b><button class="x" aria-label="Close coach" onclick="closeCoach()">✕</button></div>
+<div style="position:relative;margin-top:8px"><video id="vid" playsinline muted style="width:100%;border-radius:10px;background:#000;transform:scaleX(-1);display:block"></video><canvas id="cv" style="position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1);pointer-events:none"></canvas></div>
+<div class="row2" style="margin-top:8px"><select id="ex"><option>Squats</option><option>Push-ups</option></select><button class="p" onclick="startCam()">Start</button><button onclick="snap()">📸 Photo</button><button onclick="stopCoach()">Stop</button></div>
+<div class="row2" style="margin-top:8px"><b id="cnt" style="font-size:22px">0</b><span class="mut" id="cmsg">Squats: face the camera. Push-ups: stand side-on.</span></div>
+<div class="row2" id="shots" style="margin-top:6px"></div>
+<div class="row2" style="margin-top:6px"><button onclick="logCoach(false)">Log reps now</button><button onclick="resetCoach()">Reset</button></div>
+<div class="mut" style="margin-top:6px">Reps are added to today's workouts automatically when you press Stop.</div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
+<script>
+const $=id=>document.getElementById(id);
+const CATS=['Personal','Fitness','Work','Learning','Health','Finance','Family','Other'];
+const MEALS=['Breakfast','Lunch','Evening snacks','Dinner'];
+const PRI={High:'#dc2626',Medium:'#d97706',Low:'#16a34a'};
+const KEY='life-tracker-v1';
+const DEF={habits:['Wake up on time','Drink 2–3 L water','Exercise','Eat healthy','Meet protein target','Study 2 hours','Learn something new','Avoid unnecessary screen time','Sleep on time'],workouts:['Push-ups','Squats','Lunges','Plank','Crunches','Leg raises','Jumping jacks','Walking','Stretching'],goals:{kcal:2000,protein:120,water:2500},days:{},theme:'',learn:[],routines:[],remind:true};
+let S=DEF;
+try{S=Object.assign(DEF,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+if(S.theme)document.documentElement.dataset.theme=S.theme;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const iso=d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const todayK=()=>iso(new Date());
+const addDays=(k,n)=>{const d=new Date(k+'T12:00:00');d.setDate(d.getDate()+n);return iso(d)};
+const fmt=k=>new Date(k+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+const fmtS=k=>new Date(k+'T12:00:00').toLocaleDateString(undefined,{weekday:'short'});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const blank=()=>({tasks:[],habits:{},work:{},meals:[],water:0,wake:'',bed:'',notes:'',weight:'',study:{}});
+const rec=k=>S.days[k]||blank();
+const dayRec=k=>(S.days[k]=Object.assign(blank(),S.days[k]));
+const score=k=>{const r=rec(k),ts=r.tasks.filter(t=>!t.moved),items=ts.length+S.habits.length,done=ts.filter(t=>t.done).length+S.habits.filter(h=>r.habits[h]).length;return{done,items,p:items?Math.round(done/items*100):0}};
+const MSG=p=>p>=100?'Perfect day. Everything closed. Rest well.':p>=70?'Strong day. You are building real momentum.':p>=40?'Solid progress. One more push gets you further.':p>0?'Every step counts. Keep going.':'A fresh page. Pick one small task and start.';
+let cur=todayK(),view='today',editId=null,prep=false;
+
+function go(k){cur=k;editId=null;prep=false;render()}
+function shift(n){go(addDays(cur,n))}
+function setDate(v){if(/^\d{4}-\d{2}-\d{2}$/.test(v))go(v)}
+function setView(v){view=v;editId=null;prep=false;render()}
+function toggleTheme(){const dark=(document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'))==='dark';S.theme=dark?'light':'dark';document.documentElement.dataset.theme=S.theme;save();render()}
+function setField(k,f,v){dayRec(k)[f]=String(v).slice(0,2000);save();render()}
+
+/* Tasks */
+function taskForm(k){const et=editId&&rec(k).tasks.find(t=>t.id===editId);return `<form onsubmit="saveTask(event,'${k}')" style="margin-top:12px">
+<input name="title" required maxlength="200" placeholder="New task" value="${esc(et?.title)}" style="flex:2;min-width:160px">
+<select name="cat">${CATS.map(c=>`<option ${et?.cat===c?'selected':''}>${c}</option>`).join('')}</select>
+<select name="pri">${Object.keys(PRI).map(p=>`<option ${(et?.pri||'Medium')===p?'selected':''}>${p}</option>`).join('')}</select>
+<input name="time" type="time" value="${esc(et?.time)}">
+<label class="mut">Due <input name="due" type="date" value="${esc(et?.due)}"></label>
+<input name="notes" maxlength="500" placeholder="Notes" value="${esc(et?.notes)}" style="flex:1;min-width:120px">
+<button class="p">${et?'Save':'Add task'}</button>${et?'<button type="button" onclick="cancelEdit()">Cancel</button>':''}
+</form>`}
+function taskList(k){return rec(k).tasks.map(t=>`<div class="row ${t.done?'done':''}" style="${t.moved?'opacity:.45':''}">
+<input type="checkbox" ${t.done?'checked':''} ${t.moved?'disabled':''} onchange="toggleTask('${t.id}','${k}')">
+<div class="t"><div>${esc(t.title)} <span class="mut">· ${esc(t.cat)}</span> <span style="color:${PRI[t.pri]};font-size:12px">● ${esc(t.pri)}</span> ${t.time?`<span class="mut">${esc(t.time)}</span>`:''} ${t.due?`<span class="mut" style="color:${!t.done&&t.due<todayK()?'#dc2626':'inherit'}">due ${esc(t.due)}</span>`:''} ${t.moved?'<span class="mut">(moved)</span>':''}</div>${t.notes?`<div class="mut">${esc(t.notes)}</div>`:''}</div>
+<button class="x" title="Edit" onclick="editTask('${t.id}')">✎</button><button class="x" title="Delete" onclick="delTask('${t.id}','${k}')">✕</button></div>`).join('')||'<div class="mut">No tasks yet.</div>'}
+function saveTask(e,k){e.preventDefault();const f=new FormData(e.target),title=String(f.get('title')||'').trim();if(!title)return;
+const v={title:title.slice(0,200),cat:f.get('cat'),pri:f.get('pri'),time:f.get('time')||'',due:f.get('due')||'',notes:String(f.get('notes')||'').trim().slice(0,500)};
+const r=dayRec(k),et=editId&&r.tasks.find(t=>t.id===editId);
+if(et)Object.assign(et,v);else r.tasks.push({id:newId(),done:false,moved:false,...v});
+editId=null;save();render()}
+function editTask(id){editId=id;render()}
+function cancelEdit(){editId=null;render()}
+function toggleTask(id,k){const t=dayRec(k).tasks.find(x=>x.id===id);if(t){t.done=!t.done;save();render()}}
+function delTask(id,k){const r=dayRec(k);r.tasks=r.tasks.filter(t=>t.id!==id);if(editId===id)editId=null;save();render()}
+function moveUnfinished(k){const r=dayRec(k),tr=dayRec(addDays(k,1));
+r.tasks.filter(t=>!t.done&&!t.moved).forEach(t=>{t.moved=true;tr.tasks.push({...t,id:newId(),moved:false,done:false})});
+prep=false;save();render()}
+
+/* Habits */
+function habitList(k){const r=rec(k);return S.habits.map((h,i)=>`<label class="row ${r.habits[h]?'done':''}"><input type="checkbox" ${r.habits[h]?'checked':''} onchange="toggleHabit(${i},'${k}')"><span class="t">${esc(h)}</span><button class="x" type="button" title="Remove habit" onclick="delHabit(${i})">✕</button></label>`).join('')}
+function toggleHabit(i,k){const h=S.habits[i],r=dayRec(k);r.habits[h]=!r.habits[h];save();render()}
+function addHabit(e){e.preventDefault();const v=String(new FormData(e.target).get('h')||'').trim().slice(0,80);if(v&&!S.habits.includes(v)){S.habits.push(v);save();render()}}
+function delHabit(i){S.habits.splice(i,1);save();render()}
+
+/* Water, goals, food, workouts */
+function addWater(n,k){const r=dayRec(k);r.water=Math.max(0,(r.water||0)+n);save();render()}
+function setGoal(key,v){S.goals[key]=Math.max(0,Math.min(10000,+v||0));save();render()}
+function addMeal(e,k){e.preventDefault();const f=new FormData(e.target),name=String(f.get('name')||'').trim().slice(0,120);if(!name)return;
+dayRec(k).meals.push({id:newId(),meal:f.get('meal'),name,qty:String(f.get('qty')||'').trim().slice(0,40),kcal:Math.max(0,Math.min(5000,+f.get('kcal')||0)),prot:Math.max(0,Math.min(500,+f.get('prot')||0))});save();render()}
+function delMeal(i,k){dayRec(k).meals.splice(i,1);save();render()}
+function setWork(i,k,v){dayRec(k).work[S.workouts[i]]=Math.max(0,Math.min(9999,+v||0));save();render()}
+function addWorkout(e){e.preventDefault();const v=String(new FormData(e.target).get('w')||'').trim().slice(0,60);if(v&&!S.workouts.includes(v)){S.workouts.push(v);save();render()}}
+function delWorkout(i){S.workouts.splice(i,1);save();render()}
+
+/* Views */
+function viewToday(k){const r=rec(k),s=score(k),tom=addDays(k,1),t2=rec(tom);
+const left=r.tasks.filter(t=>!t.done&&!t.moved).length+S.habits.filter(h=>!r.habits[h]).length;
+const ws=S.workouts.filter(w=>+r.work[w]>0).length;
+const hour=new Date().getHours(),greet=k===todayK()?(hour<12?'Good morning':hour<18?'Good afternoon':'Good evening'):'Reviewing this day';
+return `<div class="grid">
+<div class="card"><div class="mut">${greet}</div><div class="big">${s.p}%</div><div class="bar"><i style="width:${s.p}%"></i></div><p>${MSG(s.p)}</p><div class="mut">${s.done} of ${s.items} tasks and habits completed</div></div>
+<div class="card"><h2>At a glance</h2>
+<div class="row"><span class="t">Tasks completed</span><b>${r.tasks.filter(t=>t.done).length}</b></div>
+<div class="row"><span class="t">Remaining</span><b>${left}</b></div>
+<div class="row"><span class="t">Workouts</span><b>${ws}/${S.workouts.length}</b></div>
+<div class="row"><span class="t">Water</span><b>${((r.water||0)/1000).toFixed(2)} / ${(S.goals.water/1000).toFixed(1)} L</b></div>
+<div class="row2" style="margin-top:8px"><button onclick="addWater(250,'${k}')">+250 ml</button><button onclick="addWater(500,'${k}')">+500 ml</button></div>
+</div>
+<div class="card"><h2>Habits</h2>${habitList(k)}</div>
+<div class="card"><h2>Tomorrow · ${fmt(tom)}</h2>
+<div class="mut" style="margin-bottom:6px">Wake ${t2.wake||'—'} · Bed ${t2.bed||'—'}</div>
+${t2.tasks.map(t=>`<div class="row"><span class="t">${esc(t.title)}</span><span class="mut">${esc(t.time)}</span></div>`).join('')||'<div class="mut">Nothing planned yet. Plan it in the Tomorrow tab.</div>'}</div>
+<div class="card" style="grid-column:1/-1"><h2>Tasks</h2>${taskList(k)}${taskForm(k)}</div>
+<div class="card" style="grid-column:1/-1"><h2>Day notes & reflection</h2><textarea onchange="setField('${k}','notes',this.value)">${esc(r.notes)}</textarea></div>
+</div>`}
+
+function viewTomorrow(k){const tom=addDays(k,1),r=rec(k),t2=rec(tom),done=r.tasks.filter(t=>t.done),pend=r.tasks.filter(t=>!t.done&&!t.moved);
+const li=a=>a.length?a.map(t=>`<div>• ${esc(t.title)}</div>`).join(''):'<div class="mut">None</div>';
+return `<div class="grid">
+<div class="card" style="grid-column:1/-1"><div class="top" style="margin:0"><h2>Prepare Tomorrow</h2><button class="p" onclick="prep=!prep;render()">${prep?'Hide summary':'Prepare Tomorrow'}</button></div>
+${prep?`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:10px">
+<div><b>1. Completed today (${done.length})</b>${li(done)}</div>
+<div><b>2. Not completed (${pend.length})</b>${li(pend)}</div>
+<div><b>3. Carry forward</b><div class="mut">${pend.length} task(s) will be copied to ${fmt(tom)}.</div><button class="p" style="margin-top:6px" ${pend.length?'':'disabled'} onclick="moveUnfinished('${k}')">Confirm & move</button></div>
+<div><b>4. Planned for tomorrow (${t2.tasks.length})</b>${li(t2.tasks)}<div class="mut">Wake ${t2.wake||'—'} · Bed ${t2.bed||'—'}</div></div>
+</div>`:''}</div>
+<div class="card" style="grid-column:1/-1"><h2>Tomorrow · ${fmt(tom)}</h2>
+<div class="row2" style="margin-bottom:10px"><label class="mut">Wake-up <input type="time" value="${esc(t2.wake)}" onchange="setField('${tom}','wake',this.value)"></label><label class="mut">Bedtime <input type="time" value="${esc(t2.bed)}" onchange="setField('${tom}','bed',this.value)"></label></div>
+${taskList(tom)}${taskForm(tom)}</div>
+<div class="card" style="grid-column:1/-1"><h2>Plan notes (meals, study, exercise, reminders)</h2><textarea onchange="setField('${tom}','notes',this.value)">${esc(t2.notes)}</textarea></div>
+</div>`}
+
+function viewHealth(k){const r=rec(k),g=S.goals,kc=r.meals.reduce((a,m)=>a+m.kcal,0),pr=r.meals.reduce((a,m)=>a+m.prot,0);
+const bar=(label,v,goal,unit)=>`<div style="margin:10px 0"><div class="row" style="padding:0;border:0"><span class="t">${label}</span><b>${Math.round(v)} / ${goal} ${unit}</b></div><div class="bar"><i style="width:${goal?Math.min(100,v/goal*100):0}%"></i></div></div>`;
+return `<div class="grid">
+<div class="card"><h2>Water</h2><div class="big">${((r.water||0)/1000).toFixed(2)} L</div>${bar('Hydration',r.water||0,g.water,'ml')}
+<div class="row2"><button onclick="addWater(250,'${k}')">+250</button><button onclick="addWater(500,'${k}')">+500</button><button onclick="addWater(-250,'${k}')">−250</button></div>
+<div class="mut" style="margin-top:12px">Water goal (ml) <input type="number" min="0" value="${g.water}" style="width:110px" onchange="setGoal('water',this.value)"></div></div>
+<div class="card"><h2>Diet</h2>${bar('Calories',kc,g.kcal,'kcal')}${bar('Protein',pr,g.protein,'g')}
+<div class="mut" style="margin-bottom:8px">Goals: <input type="number" min="0" value="${g.kcal}" style="width:90px" onchange="setGoal('kcal',this.value)"> kcal · <input type="number" min="0" value="${g.protein}" style="width:70px" onchange="setGoal('protein',this.value)"> g protein</div>
+${r.meals.map((m,i)=>`<div class="row"><div class="t">${esc(m.meal)}: ${esc(m.name)} ${m.qty?`<span class="mut">(${esc(m.qty)})</span>`:''}<div class="mut">${m.kcal} kcal · ${m.prot} g protein</div></div><button class="x" onclick="delMeal(${i},'${k}')">✕</button></div>`).join('')||'<div class="mut">No food logged today.</div>'}
+<form onsubmit="addMeal(event,'${k}')" style="margin-top:10px"><select name="meal">${MEALS.map(m=>`<option>${m}</option>`).join('')}</select><input name="name" required maxlength="120" placeholder="Food" style="flex:1;min-width:120px"><input name="qty" maxlength="40" placeholder="Qty" style="width:80px"><input name="kcal" type="number" min="0" placeholder="kcal" style="width:80px"><input name="prot" type="number" min="0" placeholder="Protein g" style="width:95px"><button class="p">Add</button></form></div>
+${weightCard(k)}
+${coachCard(k)}
+<div class="card" style="grid-column:1/-1"><h2>Workouts</h2>${S.workouts.map((w,i)=>`<div class="row ${+r.work[w]>0?'done':''}"><span class="t">${esc(w)}</span><input type="number" min="0" value="${r.work[w]||''}" placeholder="reps / min" style="width:120px" onchange="setWork(${i},'${k}',this.value)"><button class="x" title="Remove" onclick="delWorkout(${i})">✕</button></div>`).join('')}
+<form onsubmit="addWorkout(event)" style="margin-top:10px"><input name="w" maxlength="60" placeholder="Custom exercise" style="flex:1"><button>Add exercise</button></form>
+<div class="mut" style="margin-top:8px">Completed today: ${S.workouts.filter(w=>+r.work[w]>0).length}/${S.workouts.length}</div><div class="row2" style="margin-top:10px"><input id="rn" maxlength="40" placeholder="Routine name"><button onclick="saveRoutine()">Save current list as routine</button></div><div class="row2" style="margin-top:8px">${S.routines.map((g,i)=>`<button onclick="useRoutine(${i})">Use: ${esc(g.name)}</button><button class="x" title="Delete routine" onclick="delRoutine(${i})">✕</button>`).join('')||'<span class="mut">No saved routines yet.</span>'}</div></div>
+<div class="card" style="grid-column:1/-1"><h2>Habits</h2>${habitList(k)}<form onsubmit="addHabit(event)" style="margin-top:10px"><input name="h" maxlength="80" placeholder="Custom habit" style="flex:1"><button>Add habit</button></form></div>
+</div>`}
+
+function viewProgress(k){const span=(from,n)=>Array.from({length:n},(_,i)=>addDays(from,i));
+const wk=span(addDays(k,-6),7),pv=span(addDays(k,-13),7),m30=span(addDays(k,-29),30);
+const avg=a=>{const v=a.map(x=>score(x).p);return v.length?Math.round(v.reduce((x,y)=>x+y,0)/v.length):0};
+const w1=avg(wk),w0=avg(pv),diff=w1-w0;
+const hcPct=Math.round(wk.reduce((a,x)=>a+S.habits.filter(h=>rec(x).habits[h]).length,0)/(7*(S.habits.length||1))*100);
+const sessions=m30.filter(x=>Object.values(rec(x).work).some(v=>+v>0)).length;
+const kd=wk.filter(x=>rec(x).meals.length);
+const avgKc=kd.length?Math.round(kd.reduce((a,x)=>a+rec(x).meals.reduce((b,m)=>b+m.kcal,0),0)/kd.length):0;
+return `<div class="grid">
+<div class="card" style="grid-column:1/-1"><h2>Weekly productivity</h2><div class="mut">Last 7 days: <b>${w1}%</b> average · ${diff>=0?'+':''}${diff} pts vs previous week</div>
+<div class="week" style="margin-top:12px">${wk.map(x=>`<div class="col"><div class="colbar"><i style="height:${score(x).p}%"></i></div><small>${fmtS(x)} ${score(x).p}%</small></div>`).join('')}</div></div>
+<div class="card"><h2>Last 30 days</h2><div class="cal">${m30.map(x=>{const p=score(x).p;return `<i title="${x}: ${p}%" style="background:${p?'var(--ac)':'var(--bd)'};opacity:${p?Math.max(.25,p/100):1}"></i>`}).join('')}</div></div>
+<div class="card"><h2>Summary</h2>
+<div class="row"><span class="t">Habit completion (7 days)</span><b>${hcPct}%</b></div>
+<div class="row"><span class="t">Workout sessions (30 days)</span><b>${sessions}</b></div>
+<div class="row"><span class="t">Avg calories, logged days (7 days)</span><b>${avgKc} kcal</b></div></div><div class="card" style="grid-column:1/-1"><h2>Backup & restore</h2><div class="mut">Your data lives in this browser only. Generate a backup, copy it somewhere safe, and paste it back here to restore. Restoring replaces current data.</div><div class="row2" style="margin:8px 0"><button onclick="$('bk').value=JSON.stringify(S,null,2);$('st').textContent=''">Generate backup</button></div><textarea id="bk" style="min-height:120px;font-family:monospace;font-size:12px" placeholder="Backup text appears here"></textarea><div class="row2" style="margin-top:8px"><button class="p" onclick="restore()">Restore from text</button><span id="st" class="mut" style="color:#dc2626"></span></div></div>
+</div>`}
+
+const LCATS=['AWS','Linux','Python','IT Support','Cloud Computing','Other'];
+function addSubj(e){e.preventDefault();const f=new FormData(e.target),name=String(f.get('name')||'').trim().slice(0,80);if(!name)return;S.learn.push({id:newId(),name,cat:f.get('cat'),totalCh:Math.max(0,+f.get('total')||0),doneCh:0,goalH:Math.max(0,+f.get('goal')||0),notes:String(f.get('notes')||'').trim().slice(0,200)});save();render()}
+function bumpCh(i,n){const s=S.learn[i];s.doneCh=Math.max(0,Math.min(s.totalCh||9999,s.doneCh+n));save();render()}
+function delSubj(i){S.learn.splice(i,1);save();render()}
+function setStudy(id,v,k){dayRec(k).study[id]=Math.max(0,Math.min(24,+v||0));save();render()}
+function viewLearn(k){const r=rec(k),st=r.study||{};
+const wk=Array.from({length:7},(_,i)=>addDays(k,i-6));
+const weekH=wk.reduce((a,x)=>a+Object.values(rec(x).study||{}).reduce((b,v)=>b+ +v,0),0);
+const list=S.learn.map((s,i)=>{const pct=s.totalCh?Math.round(s.doneCh/s.totalCh*100):0;return `<div class="row" style="flex-wrap:wrap"><div class="t"><div><b>${esc(s.name)}</b> <span class="tag">${esc(s.cat)}</span></div><div class="mut">${s.doneCh}/${s.totalCh||'?'} chapters · goal ${s.goalH} h/week${s.notes?' · '+esc(s.notes):''}</div><div class="bar"><i style="width:${pct}%"></i></div></div><label class="mut">Hours today <input type="number" min="0" max="24" step="0.25" value="${st[s.id]||''}" style="width:80px" onchange="setStudy('${s.id}',this.value,'${k}')"></label><button onclick="bumpCh(${i},1)">+ chapter</button><button class="x" title="Remove" onclick="delSubj(${i})">✕</button></div>`}).join('')||'<div class="mut">No subjects yet. Add one below.</div>';
+return `<div class="grid"><div class="card" style="grid-column:1/-1"><div class="row2" style="justify-content:space-between"><h2 style="margin:0">Learning & career</h2><span class="mut">Study this week: <b>${weekH.toFixed(1)} h</b></span></div><div style="margin-top:10px">${list}</div>
+<form onsubmit="addSubj(event)" style="margin-top:12px"><input name="name" required maxlength="80" placeholder="Course or subject" style="flex:1;min-width:150px"><select name="cat">${LCATS.map(c=>`<option>${c}</option>`).join('')}</select><input name="total" type="number" min="0" placeholder="Chapters" style="width:100px"><input name="goal" type="number" min="0" step="0.5" placeholder="Goal h/week" style="width:120px"><input name="notes" maxlength="200" placeholder="Notes" style="flex:1;min-width:120px"><button class="p">Add subject</button></form></div></div>`}
+function weightCard(k){const r=rec(k),pts=[];for(let i=29;i>=0;i--){const w=+rec(addDays(k,-i)).weight;if(w)pts.push(w)}
+const last=pts.length?pts[pts.length-1]:null,chg=pts.length>1?(pts[pts.length-1]-pts[0]).toFixed(1):null;
+return `<div class="card"><h2>Weight</h2><div class="big">${last??'—'}${last?' kg':''}</div><div class="mut">${chg!==null?`Change over logged days (30 days): ${chg>0?'+':''}${chg} kg`:'Log your weight to see the trend.'}</div><div class="row2" style="margin-top:10px"><label class="mut">Today <input type="number" step="0.1" min="0" value="${r.weight||''}" style="width:100px" onchange="setField('${k}','weight',this.value)"> kg</label></div></div>`}
+function saveRoutine(){const n=($('rn').value||'').trim().slice(0,40);if(!n)return;S.routines.push({name:n,ex:[...S.workouts]});save();render()}
+function useRoutine(i){S.workouts=[...S.routines[i].ex];save();render()}
+function delRoutine(i){S.routines.splice(i,1);save();render()}
+function restore(){const st=$('st');let d=null;try{d=JSON.parse($('bk').value)}catch(e){}
+if(!d||typeof d!=='object'||typeof d.days!=='object'||!Array.isArray(d.habits)){st.textContent='That text is not a valid backup. Nothing was changed.';return}
+S=Object.assign(structuredClone(DEF),d);save();render()}
+const coach={on:false,stream:null,pose:null,busy:false,reps:0,stage:'',ex:'Squats',day:todayK()};
+const cmsg=t=>{$('cmsg').textContent=t};
+const ang=(a,b,c)=>{const d=Math.abs((Math.atan2(c.y-b.y,c.x-b.x)-Math.atan2(a.y-b.y,a.x-b.x))*180/Math.PI);return d>180?360-d:d};
+function coachCard(k){return `<div class="card" style="grid-column:1/-1"><h2>AI form coach</h2><div class="mut">Counts squats and push-ups from your camera and adds them to today's workouts when you stop. Video is analysed on this device and photos stay in this browser.</div><div class="row2" style="margin-top:10px"><button class="p" onclick="openCoach('${k}')">Open AI form coach</button></div></div>`}
+function openCoach(k){coach.day=k;$('coach').style.display='block';shots()}
+function closeCoach(){stopCoach();$('coach').style.display='none'}
+function shots(){$('shots').innerHTML=(rec(coach.day).photos||[]).map(p=>`<img src="${p.url}" width="56" height="56" style="object-fit:cover;border-radius:6px" alt="Photo">`).join('')||'<span class="mut">No photos today yet.</span>'}
+function snap(){const v=$('vid');if(!v.videoWidth)return;const w=160,h=Math.round(160*v.videoHeight/v.videoWidth),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(v,0,0,w,h);const r=dayRec(coach.day);r.photos=[...(r.photos||[]),{t:Date.now(),url:c.toDataURL('image/jpeg',.6)}].slice(-12);save();shots();cmsg('Photo saved to today')}
+async function startCam(){if(coach.on)return;if(typeof Pose==='undefined'){cmsg('Pose model did not load. Check your connection or open the page in its own tab.');return}
+let s;try{s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:640,height:480},audio:false})}catch(e){cmsg('Camera unavailable or permission denied.');return}
+coach.stream=s;const v=$('vid');v.srcObject=s;await v.play();
+if(!coach.pose){coach.pose=new Pose({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/${f}`});coach.pose.setOptions({modelComplexity:0,smoothLandmarks:true,minDetectionConfidence:.5,minTrackingConfidence:.5});coach.pose.onResults(onRes)}
+coach.on=true;coach.ex=$('ex').value;$('ex').disabled=true;cmsg('Get in position...');loop()}
+async function loop(){if(!coach.on)return;const v=$('vid');if(v.readyState>=2&&!coach.busy){coach.busy=true;try{await coach.pose.send({image:v})}catch(e){}coach.busy=false}requestAnimationFrame(loop)}
+function onRes(res){const L=res.poseLandmarks,c=$('cv'),x=c.getContext('2d'),v=$('vid');c.width=v.videoWidth||640;c.height=v.videoHeight||480;x.clearRect(0,0,c.width,c.height);
+if(!L){cmsg('I cannot see you. Step back so your full body fits.');return}
+x.strokeStyle='#818cf8';x.lineWidth=4;x.beginPath();
+[[11,13],[13,15],[12,14],[14,16],[11,12],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]].forEach(([a,b])=>{const p=L[a],q=L[b];if(p.visibility>.5&&q.visibility>.5){x.moveTo(p.x*c.width,p.y*c.height);x.lineTo(q.x*c.width,q.y*c.height)}});x.stroke();
+const sq=coach.ex==='Squats',ok=i=>L[i]&&L[i].visibility>.5;
+const idx=sq?[[23,25,27],[24,26,28]]:[[11,13,15],[12,14,16]];
+if(!idx.every(t=>t.every(i=>ok(i)))){cmsg('Show your full body from head to ankles.');return}
+const a=idx.map(([p,q,r])=>ang(L[p],L[q],L[r])).reduce((s,n)=>s+n,0)/2;
+const down=sq?100:90,up=sq?160:150;
+if(a<down&&coach.stage!=='down'){coach.stage='down';cmsg('Good depth. Now push back up.')}
+else if(a>up&&coach.stage==='down'){coach.stage='up';coach.reps++;$('cnt').textContent=coach.reps;cmsg(`Rep ${coach.reps} counted`)}}
+function stopCoach(){if(coach.reps>0)logCoach(true);coach.on=false;coach.stream?.getTracks().forEach(t=>t.stop());coach.stream=null;$('vid').srcObject=null;const c=$('cv');c.getContext('2d').clearRect(0,0,c.width,c.height);$('ex').disabled=false;coach.stage='';cmsg('Stopped.')}
+function logCoach(auto){if(!coach.reps)return;const ex=coach.ex,n=coach.reps;if(!S.workouts.includes(ex))S.workouts.push(ex);const r=dayRec(coach.day);r.work[ex]=(+r.work[ex]||0)+n;coach.reps=0;$('cnt').textContent='0';save();cmsg(`${auto?'Auto-logged':'Logged'} ${n} ${ex.toLowerCase()} to today`);render()}
+function resetCoach(){coach.reps=0;coach.stage='';$('cnt').textContent='0';cmsg('Reset')}
+function render(){const tabs=[['today','Today'],['tomorrow','Tomorrow'],['health','Health & Fitness'],['learn','Learning'],['progress','Progress']];
+const body={today:viewToday,tomorrow:viewTomorrow,health:viewHealth,learn:viewLearn,progress:viewProgress}[view](cur);
+const isToday=cur===todayK();
+$('app').innerHTML=`<main>
+<div class="top"><div><h1>${new Date(cur+'T12:00:00').toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'})}</h1><div class="mut">${isToday?'Today':'Viewing another day'}</div></div>
+<div class="row2"><button onclick="shift(-1)" aria-label="Previous day">←</button><input type="date" value="${cur}" onchange="setDate(this.value)"><button onclick="shift(1)" aria-label="Next day">→</button>${isToday?'':'<button class="p" onclick="go(todayK())">Today</button>'}<button onclick="enableNotif()" title="Enable reminders" aria-label="Enable reminders">🔔</button><button onclick="toggleTheme()" aria-label="Toggle theme">◐</button></div></div>
+<nav class="row2" style="margin-bottom:14px">${tabs.map(([v,l])=>`<button class="${view===v?'p':''}" onclick="setView('${v}')">${l}</button>`).join('')}</nav>
+${body}</main>`}
+const fired=new Set();
+function enableNotif(){if(typeof Notification==='undefined')return;Notification.requestPermission().then(()=>render())}
+function checkReminders(){if(typeof Notification==='undefined'||Notification.permission!=='granted')return;const now=new Date(),hm=now.toTimeString().slice(0,5),k=todayK(),r=rec(k);
+r.tasks.forEach(t=>{const id=t.id+hm;if(t.time===hm&&!t.done&&!fired.has(id)){fired.add(id);new Notification('Task reminder',{body:t.title})}});
+if(r.bed===hm&&!fired.has('bed'+k)){fired.add('bed'+k);new Notification('Bedtime',{body:'Time to wind down for tomorrow.'})}
+if(now.getMinutes()===0&&now.getHours()%2===0&&hm>='09:00'&&hm<='21:00'&&!fired.has('water'+hm)){fired.add('water'+hm);new Notification('Water',{body:'Time for a glass of water.'})}}
+render();
+setInterval(checkReminders,30000);
+if('serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
+</script>
+</body>
+</html>
