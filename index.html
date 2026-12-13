@@ -228,12 +228,12 @@ return `<div class="grid"><div class="card" style="grid-column:1/-1"><div class=
 function weightCard(k){const r=rec(k),pts=[];for(let i=29;i>=0;i--){const w=+rec(addDays(k,-i)).weight;if(w)pts.push(w)}
 const last=pts.length?pts[pts.length-1]:null,chg=pts.length>1?(pts[pts.length-1]-pts[0]).toFixed(1):null;
 return `<div class="card"><h2>Weight</h2><div class="big">${last??'—'}${last?' kg':''}</div><div class="mut">${chg!==null?`Change over logged days (30 days): ${chg>0?'+':''}${chg} kg`:'Log your weight to see the trend.'}</div><div class="row2" style="margin-top:10px"><label class="mut">Today <input type="number" step="0.1" min="0" value="${r.weight||''}" style="width:100px" onchange="setField('${k}','weight',this.value)"> kg</label></div></div>`}
-function saveRoutine(){const n=($('rn').value||'').trim().slice(0,40);if(!n)return;S.routines.push({name:n,ex:[...S.workouts]});save();render()}
-function useRoutine(i){S.workouts=[...S.routines[i].ex];save();render()}
+function saveRoutine(){const n=((($('rn')||{}).value)||'').trim().slice(0,40);if(!n)return;S.routines.push({name:n,ex:[...S.workouts]});save();render()}
+function useRoutine(i){const g=S.routines[i];if(!g)return;S.workouts=[...g.ex];save();render()}
 function delRoutine(i){S.routines.splice(i,1);save();render()}
 function restore(){const st=$('st');let d=null;try{d=JSON.parse($('bk').value)}catch(e){}
 if(!d||typeof d!=='object'||typeof d.days!=='object'||!Array.isArray(d.habits)){st.textContent='That text is not a valid backup. Nothing was changed.';return}
-S=Object.assign(structuredClone(DEF),d);save();render()}
+S=Object.assign(JSON.parse(JSON.stringify(DEF)),d);save();render()}
 const coach={on:false,stream:null,pose:null,busy:false,reps:0,stage:'',ex:'Squats',day:todayK()};
 const cmsg=t=>{$('cmsg').textContent=t};
 const ang=(a,b,c)=>{const d=Math.abs((Math.atan2(c.y-b.y,c.x-b.x)-Math.atan2(a.y-b.y,a.x-b.x))*180/Math.PI);return d>180?360-d:d};
@@ -313,7 +313,7 @@ function stopPomo(done){clearInterval(pomoIv);pomoIv=null;const ran=pomo.running
 if(done&&ran){const r=dayRec(todayK());r.study[pomo.subj]=Math.round(((+r.study[pomo.subj]||0)+25/60)*100)/100;
 if(typeof Notification!=='undefined'&&Notification.permission==='granted')new Notification('Focus session complete',{body:'25 minutes added to your study log.'})}
 save();render()}
-function useFav(i,k){const f=S.favs[i];if(!f)return;dayRec(k).meals.push({id:newId(),meal:$('fm').value,name:f.name,qty:'1 serving',kcal:f.kcal,prot:f.prot});save();render()}
+function useFav(i,k){const f=S.favs[i];if(!f)return;dayRec(k).meals.push({id:newId(),meal:($('fm')||{}).value||'Lunch',name:f.name,qty:'1 serving',kcal:f.kcal,prot:f.prot});save();render()}
 function addFav(e){e.preventDefault();const f=new FormData(e.target),name=String(f.get('name')||'').trim().slice(0,60);if(!name)return;S.favs.push({name,kcal:Math.max(0,Math.min(5000,+f.get('kcal')||0)),prot:Math.max(0,Math.min(500,+f.get('prot')||0))});save();render()}
 function delFav(i){S.favs.splice(i,1);save();render()}
 function ensureRepeats(day){const r=dayRec(day),wd=new Date(day+'T12:00:00').getDay(),weekend=wd===0||wd===6;let ch=false;
