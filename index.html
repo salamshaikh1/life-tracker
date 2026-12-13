@@ -78,7 +78,7 @@ const fmt=k=>new Date(k+'T12:00:00').toLocaleDateString(undefined,{weekday:'shor
 const fmtS=k=>new Date(k+'T12:00:00').toLocaleDateString(undefined,{weekday:'short'});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-const blank=()=>({tasks:[],habits:{},work:{},meals:[],water:0,wake:'',bed:'',notes:'',weight:'',study:{}});
+const blank=()=>({tasks:[],habits:{},work:{},meals:[],water:0,wake:'',bed:'',notes:'',weight:'',study:{},steps:0,km:0,walks:[]});
 const rec=k=>S.days[k]||blank();
 const dayRec=k=>(S.days[k]=Object.assign(blank(),S.days[k]));
 const score=k=>{const r=rec(k),ts=r.tasks.filter(t=>!t.moved),items=ts.length+S.habits.length,done=ts.filter(t=>t.done).length+S.habits.filter(h=>r.habits[h]).length;return{done,items,p:items?Math.round(done/items*100):0}};
@@ -186,6 +186,7 @@ ${r.meals.map((m,i)=>`<div class="row"><div class="t">${esc(m.meal)}: ${esc(m.na
 <div class="row2" style="margin-top:10px"><select id="fm">${MEALS.map(m=>`<option>${m}</option>`).join('')}</select>${S.favs.map((f,i)=>`<button onclick="useFav(${i},'${k}')">+ ${esc(f.name)} (${f.kcal} kcal)</button><button class="x" title="Remove favourite" onclick="delFav(${i})">✕</button>`).join('')||'<span class="mut">No favourites yet. Save one below.</span>'}</div>
 <form onsubmit="addFav(event)" style="margin-top:8px"><input name="name" required maxlength="60" placeholder="Favourite food" style="flex:1;min-width:120px"><input name="kcal" type="number" min="0" placeholder="kcal" style="width:80px"><input name="prot" type="number" min="0" placeholder="Protein g" style="width:95px"><button>Save favourite</button></form>
 <form onsubmit="addMeal(event,'${k}')" style="margin-top:10px"><select name="meal">${MEALS.map(m=>`<option>${m}</option>`).join('')}</select><input name="name" required maxlength="120" placeholder="Food" style="flex:1;min-width:120px"><input name="qty" maxlength="40" placeholder="Qty" style="width:80px"><input name="kcal" type="number" min="0" placeholder="kcal" style="width:80px"><input name="prot" type="number" min="0" placeholder="Protein g" style="width:95px"><button class="p">Add</button></form></div>
+${walkCard(k)}
 ${weightCard(k)}
 ${coachCard(k)}
 <div class="card" style="grid-column:1/-1"><h2>Workouts</h2>${S.workouts.map((w,i)=>`<div class="row ${+r.work[w]>0?'done':''}"><span class="t">${esc(w)}</span><input type="number" min="0" value="${r.work[w]||''}" placeholder="reps / min" style="width:120px" onchange="setWork(${i},'${k}',this.value)"><button class="x" title="Remove" onclick="delWorkout(${i})">✕</button></div>`).join('')}
@@ -267,7 +268,7 @@ function exportCSV(){const rows=[['date','type','name','detail','done']];Object.
 (r.tasks||[]).forEach(t=>rows.push([d,'task',t.title,t.cat+' / '+t.pri+(t.due?' / due '+t.due:''),t.done]));
 Object.entries(r.work||{}).forEach(([n,v])=>{if(+v>0)rows.push([d,'workout',n,v,true])});
 (r.meals||[]).forEach(m=>rows.push([d,'food',m.name,m.kcal+' kcal / '+m.prot+' g protein',true]));
-if(+r.weight)rows.push([d,'weight',r.weight,'kg',true])});
+if(+r.weight)rows.push([d,'weight',r.weight,'kg',true]);if(r.steps)rows.push([d,'steps',r.steps,(r.km||0)+' km',true])});
 const csv=rows.map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');
 const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='life-tracker-'+todayK()+'.csv';a.click()}
 function overdueCard(){const od=Object.values(S.days).flatMap(x=>(x.tasks||[]).filter(t=>t.due&&t.due<todayK()&&!t.done&&!t.moved).map(t=>t.title));
@@ -319,6 +320,47 @@ function ensureRepeats(day){const r=dayRec(day),wd=new Date(day+'T12:00:00').get
 Object.entries(S.days).forEach(([d,x])=>{if(d>=day)return;(x.tasks||[]).forEach(t=>{if(!t.rep||t.repOf)return;if(t.rep==='weekdays'&&weekend)return;
 if(r.tasks.some(y=>y.repOf===t.id))return;r.tasks.push({...t,id:newId(),done:false,moved:false,repOf:t.id});ch=true})});
 if(ch)save()}
+const walk={on:false,start:0,steps:0,km:0,last:null,ema:0,above:false,lastStep:0,day:'',gid:null,tid:null,wl:null};
+function walkCard(k){const r=rec(k),goal=S.goals.steps||8000;const steps=(r.steps||0)+(walk.on&&walk.day===k?walk.steps:0);
+const km=((r.km||0)+(walk.on&&walk.day===k?walk.km:0)).toFixed(2);
+const wk=Array.from({length:7},(_,i)=>addDays(k,i-6));const avg=Math.round(wk.reduce((a,d)=>a+(rec(d).steps||0),0)/7);
+const secs=walk.on?Math.floor((Date.now()-walk.start)/1000):0;
+return `<div class="card" style="grid-column:1/-1"><h2>Walking tracker</h2>
+<div class="row2" style="gap:24px"><div><div class="mut">Steps today</div><div class="big" id="wsteps">${steps.toLocaleString()}</div></div><div><div class="mut">Distance</div><div class="big" id="wkm">${km} km</div></div><div><div class="mut">Walk time</div><div class="big" id="wtime">${fmtT(secs)}</div></div></div>
+<div class="bar"><i style="width:${Math.min(100,steps/goal*100)}%"></i></div><div class="mut">Goal ${goal.toLocaleString()} steps · 7-day average ${avg.toLocaleString()} steps</div>
+<div class="row2" style="margin-top:10px">${walk.on?'<button class="p" onclick="stopWalk()">Stop walk</button>':'<button class="p" onclick="startWalk()">Start walk</button>'}<span class="mut" id="wmsg">${walk.on?'Walking. Keep the screen on for best results.':'Counts steps with motion sensors and distance with GPS, if you allow them.'}</span></div>
+<form onsubmit="addManualWalk(event,'${k}')" style="margin-top:10px"><input name="steps" type="number" min="0" placeholder="Steps" style="width:110px"><input name="km" type="number" min="0" step="0.01" placeholder="Km" style="width:100px"><button>Add manually</button></form>
+<div class="mut" style="margin-top:8px">Step goal <input type="number" min="0" value="${goal}" style="width:110px" onchange="setGoal('steps',this.value)"></div></div>`}
+async function startWalk(){if(walk.on)return;
+if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){try{await DeviceMotionEvent.requestPermission()}catch(e){}}
+Object.assign(walk,{on:true,start:Date.now(),steps:0,km:0,last:null,ema:0,above:false,lastStep:0,day:cur});
+window.addEventListener('devicemotion',onMotion);
+if(navigator.geolocation)walk.gid=navigator.geolocation.watchPosition(onPos,()=>{const m=$('wmsg');if(m)m.textContent='Location unavailable. Enter the km manually when you stop.'},{enableHighAccuracy:true,maximumAge:2000});
+try{walk.wl=await navigator.wakeLock?.request('screen')}catch(e){}
+walk.tid=setInterval(tickWalk,1000);render()}
+function onMotion(e){const a=e.acceleration;if(!a||a.x==null)return;const m=Math.sqrt(a.x*a.x+a.y*a.y+a.z*a.z);
+walk.ema=0.8*walk.ema+0.2*m;const now=Date.now();
+if(walk.ema>1.2&&!walk.above&&now-walk.lastStep>300){walk.above=true;walk.steps++;walk.lastStep=now}
+else if(walk.ema<0.6)walk.above=false}
+function hav(a1,o1,a2,o2){const R=6371000,t=Math.PI/180,dl=(a2-a1)*t,dn=(o2-o1)*t;const h=Math.sin(dl/2)**2+Math.cos(a1*t)*Math.cos(a2*t)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function onPos(p){const c=p.coords;if(c.accuracy>25)return;
+if(walk.last){const d=hav(walk.last.lat,walk.last.lon,c.latitude,c.longitude);if(d>3&&d<100)walk.km+=d/1000}
+walk.last={lat:c.latitude,lon:c.longitude}}
+function tickWalk(){if(cur!==walk.day)return;const secs=Math.floor((Date.now()-walk.start)/1000);
+const s=$('wsteps'),kmEl=$('wkm'),t=$('wtime');
+if(s)s.textContent=((rec(walk.day).steps||0)+walk.steps).toLocaleString();
+if(kmEl)kmEl.textContent=((rec(walk.day).km||0)+walk.km).toFixed(2)+' km';
+if(t)t.textContent=fmtT(secs)}
+function stopWalk(){if(!walk.on)return;walk.on=false;
+window.removeEventListener('devicemotion',onMotion);
+if(walk.gid!=null&&navigator.geolocation)navigator.geolocation.clearWatch(walk.gid);
+clearInterval(walk.tid);try{walk.wl&&walk.wl.release()}catch(e){}walk.wl=null;
+const mins=Math.max(1,Math.round((Date.now()-walk.start)/60000)),r=dayRec(walk.day),km=Math.round(walk.km*100)/100;
+r.steps=(r.steps||0)+walk.steps;r.km=Math.round(((r.km||0)+km)*100)/100;
+if(walk.steps||km)r.walks.push({t:walk.start,min:mins,steps:walk.steps,km});
+save();render()}
+function addManualWalk(e,k){e.preventDefault();const f=new FormData(e.target),steps=Math.max(0,Math.min(100000,Math.round(+f.get('steps')||0))),km=Math.max(0,Math.min(500,Math.round((+f.get('km')||0)*100)/100));
+if(!steps&&!km)return;const r=dayRec(k);r.steps=(r.steps||0)+steps;r.km=Math.round(((r.km||0)+km)*100)/100;r.walks.push({t:Date.now(),min:0,steps,km,manual:true});save();render()}
 function render(){const tabs=[['today','Today'],['tomorrow','Tomorrow'],['health','Health & Fitness'],['learn','Learning'],['progress','Progress']];
 const body={today:viewToday,tomorrow:viewTomorrow,health:viewHealth,learn:viewLearn,progress:viewProgress}[view](cur);
 const isToday=cur===todayK();
