@@ -186,7 +186,7 @@ ${r.meals.map((m,i)=>`<div class="row"><div class="t">${esc(m.meal)}: ${esc(m.na
 <div class="row2" style="margin-top:10px"><select id="fm">${MEALS.map(m=>`<option>${m}</option>`).join('')}</select>${S.favs.map((f,i)=>`<button onclick="useFav(${i},'${k}')">+ ${esc(f.name)} (${f.kcal} kcal)</button><button class="x" title="Remove favourite" onclick="delFav(${i})">✕</button>`).join('')||'<span class="mut">No favourites yet. Save one below.</span>'}</div>
 <form onsubmit="addFav(event)" style="margin-top:8px"><input name="name" required maxlength="60" placeholder="Favourite food" style="flex:1;min-width:120px"><input name="kcal" type="number" min="0" placeholder="kcal" style="width:80px"><input name="prot" type="number" min="0" placeholder="Protein g" style="width:95px"><button>Save favourite</button></form>
 <form onsubmit="addMeal(event,'${k}')" style="margin-top:10px"><select name="meal">${MEALS.map(m=>`<option>${m}</option>`).join('')}</select><input name="name" required maxlength="120" placeholder="Food" style="flex:1;min-width:120px"><input name="qty" maxlength="40" placeholder="Qty" style="width:80px"><input name="kcal" type="number" min="0" placeholder="kcal" style="width:80px"><input name="prot" type="number" min="0" placeholder="Protein g" style="width:95px"><button class="p">Add</button></form></div>
-${walkCard(k)}
+${activityCard(k)}${restCard()}${walkCard(k)}
 ${weightCard(k)}
 ${coachCard(k)}
 <div class="card" style="grid-column:1/-1"><h2>Workouts</h2>${S.workouts.map((w,i)=>`<div class="row ${+r.work[w]>0?'done':''}"><span class="t">${esc(w)}</span><input type="number" min="0" value="${r.work[w]||''}" placeholder="reps / min" style="width:120px" onchange="setWork(${i},'${k}',this.value)"><button class="x" title="Remove" onclick="delWorkout(${i})">✕</button></div>`).join('')}
@@ -204,7 +204,7 @@ const sessions=m30.filter(x=>Object.values(rec(x).work).some(v=>+v>0)).length;
 const kd=wk.filter(x=>rec(x).meals.length);
 const avgKc=kd.length?Math.round(kd.reduce((a,x)=>a+rec(x).meals.reduce((b,m)=>b+m.kcal,0),0)/kd.length):0;
 return `<div class="grid">
-${insightsCard(k)}${habitHeat(k)}${weightChart(k)}
+${recordsCard(k)}${insightsCard(k)}${habitHeat(k)}${weightChart(k)}
 <div class="card" style="grid-column:1/-1"><h2>Weekly productivity</h2><div class="mut">Last 7 days: <b>${w1}%</b> average · ${diff>=0?'+':''}${diff} pts vs previous week</div>
 <div class="week" style="margin-top:12px">${wk.map(x=>`<div class="col"><div class="colbar"><i style="height:${score(x).p}%"></i></div><small>${fmtS(x)} ${score(x).p}%</small></div>`).join('')}</div></div>
 <div class="card"><h2>Last 30 days</h2><div class="cal">${m30.map(x=>{const p=score(x).p;return `<i title="${x}: ${p}%" onclick="view='today';go('${x}')" style="cursor:pointer;background:${p?'var(--ac)':'var(--bd)'};opacity:${p?Math.max(.25,p/100):1}"></i>`}).join('')}</div></div>
@@ -361,6 +361,34 @@ if(walk.steps||km)r.walks.push({t:walk.start,min:mins,steps:walk.steps,km});
 save();render()}
 function addManualWalk(e,k){e.preventDefault();const f=new FormData(e.target),steps=Math.max(0,Math.min(100000,Math.round(+f.get('steps')||0))),km=Math.max(0,Math.min(500,Math.round((+f.get('km')||0)*100)/100));
 if(!steps&&!km)return;const r=dayRec(k);r.steps=(r.steps||0)+steps;r.km=Math.round(((r.km||0)+km)*100)/100;r.walks.push({t:Date.now(),min:0,steps,km,manual:true});save();render()}
+function isActive(d){const r=rec(d);return score(d).p>0||Object.values(r.work||{}).some(v=>+v>0)||(+r.steps>0)}
+function streak(k){let n=0,d=k;if(!isActive(k))d=addDays(k,-1);while(isActive(d)&&n<3650){n++;d=addDays(d,-1)}return n}
+function prs(){const best={};Object.values(S.days).forEach(r=>Object.entries(r.work||{}).forEach(([w,v])=>{if(+v>(best[w]||0))best[w]=+v}));return best}
+function setHeight(v){S.height=Math.max(50,Math.min(250,+v||0));save();render()}
+function recordsCard(k){const best=Object.entries(prs());return `<div class="card"><h2>Records & streak</h2><div class="row"><span class="t">Current streak</span><b>${streak(k)} day(s)</b></div>${best.map(([w,v])=>`<div class="row"><span class="t">Personal best: ${esc(w)}</span><b>${v}</b></div>`).join('')||'<div class="mut">Log workouts to set personal bests.</div>'}</div>`}
+function activityCard(k){const r=rec(k),wt=+r.weight||70,h=+S.height||0;
+const kcal=Math.round((+r.steps||0)*wt*0.0005);
+const bmi=h&&+r.weight?+(+r.weight/((h/100)**2)).toFixed(1):null;
+const cat=bmi==null?'':bmi<18.5?'Under':bmi<25?'Healthy range':bmi<30?'Over':'High';
+const sl=Array.from({length:7},(_,i)=>+rec(addDays(k,i-6)).sleep||0).filter(Boolean);
+const avgSl=sl.length?(sl.reduce((a,b)=>a+b,0)/sl.length).toFixed(1):'—';
+return `<div class="card"><h2>Daily activity</h2>
+<div class="row"><span class="t">Estimated active calories</span><b>${kcal} kcal</b></div>
+<div class="row"><span class="t">Sleep (this night)</span><b>${r.sleep||'—'} h</b></div>
+<div class="row"><span class="t">Sleep average (7 days)</span><b>${avgSl} h</b></div>
+<div class="row"><span class="t">BMI${bmi?'':' (enter height)'}</span><b>${bmi?bmi+' · '+cat:'—'}</b></div>
+<div class="row2" style="margin-top:8px"><label class="mut">Sleep hours <input type="number" min="0" max="24" step="0.5" value="${r.sleep||''}" style="width:90px" onchange="setField('${k}','sleep',this.value)"></label><label class="mut">Height cm <input type="number" min="50" max="250" value="${S.height||''}" style="width:90px" onchange="setHeight(this.value)"></label></div>
+<div class="mut" style="margin-top:6px">Calories are a rough estimate from steps and your weight.</div></div>`}
+const rest={end:0,iv:null};
+function restCard(){const left=rest.end>Date.now()?Math.ceil((rest.end-Date.now())/1000):0;
+return `<div class="card"><h2>Rest timer</h2><div class="row2"><b id="rt" style="font-size:24px">${fmtT(left)}</b>${[30,60,90].map(s=>`<button onclick="startRest(${s})">${s}s</button>`).join('')}<button onclick="stopRest()">Stop</button></div><div class="mut">Vibrates and notifies when the rest is over, if allowed.</div></div>`}
+function startRest(s){rest.end=Date.now()+s*1000;clearInterval(rest.iv);
+rest.iv=setInterval(()=>{const left=Math.ceil((rest.end-Date.now())/1000),el=$('rt');
+if(left<=0){stopRest(true);return}if(el)el.textContent=fmtT(left)},500);render()}
+function stopRest(done){clearInterval(rest.iv);rest.iv=null;rest.end=0;
+if(done){try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}
+if(typeof Notification!=='undefined'&&Notification.permission==='granted')new Notification('Rest over',{body:'Start your next set.'})}
+render()}
 function render(){const tabs=[['today','Today'],['tomorrow','Tomorrow'],['health','Health & Fitness'],['learn','Learning'],['progress','Progress']];
 const body={today:viewToday,tomorrow:viewTomorrow,health:viewHealth,learn:viewLearn,progress:viewProgress}[view](cur);
 const isToday=cur===todayK();
