@@ -66,7 +66,7 @@ const CATS=['Personal','Fitness','Work','Learning','Health','Finance','Family','
 const MEALS=['Breakfast','Lunch','Evening snacks','Dinner'];
 const PRI={High:'#dc2626',Medium:'#d97706',Low:'#16a34a'};
 const KEY='life-tracker-v1';
-const DEF={habits:['Wake up on time','Drink 2–3 L water','Exercise','Eat healthy','Meet protein target','Study 2 hours','Learn something new','Avoid unnecessary screen time','Sleep on time'],workouts:['Push-ups','Squats','Lunges','Plank','Crunches','Leg raises','Jumping jacks','Walking','Stretching'],goals:{kcal:2000,protein:120,water:2500},days:{},theme:'',learn:[],routines:[],remind:true};
+const DEF={habits:['Wake up on time','Drink 2–3 L water','Exercise','Eat healthy','Meet protein target','Study 2 hours','Learn something new','Avoid unnecessary screen time','Sleep on time'],workouts:['Push-ups','Squats','Lunges','Plank','Crunches','Leg raises','Jumping jacks','Walking','Stretching'],goals:{kcal:2000,protein:120,water:2500},days:{},theme:'',learn:[],routines:[],certs:[],remind:true};
 let S=DEF;
 try{S=Object.assign(DEF,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
 if(S.theme)document.documentElement.dataset.theme=S.theme;
@@ -140,7 +140,7 @@ function viewToday(k){const r=rec(k),s=score(k),tom=addDays(k,1),t2=rec(tom);
 const left=r.tasks.filter(t=>!t.done&&!t.moved).length+S.habits.filter(h=>!r.habits[h]).length;
 const ws=S.workouts.filter(w=>+r.work[w]>0).length;
 const hour=new Date().getHours(),greet=k===todayK()?(hour<12?'Good morning':hour<18?'Good afternoon':'Good evening'):'Reviewing this day';
-return `<div class="grid">
+return `<div class="grid">${overdueCard()}
 <div class="card"><div class="mut">${greet}</div><div class="big">${s.p}%</div><div class="bar"><i style="width:${s.p}%"></i></div><p>${MSG(s.p)}</p><div class="mut">${s.done} of ${s.items} tasks and habits completed</div></div>
 <div class="card"><h2>At a glance</h2>
 <div class="row"><span class="t">Tasks completed</span><b>${r.tasks.filter(t=>t.done).length}</b></div>
@@ -200,13 +200,14 @@ const sessions=m30.filter(x=>Object.values(rec(x).work).some(v=>+v>0)).length;
 const kd=wk.filter(x=>rec(x).meals.length);
 const avgKc=kd.length?Math.round(kd.reduce((a,x)=>a+rec(x).meals.reduce((b,m)=>b+m.kcal,0),0)/kd.length):0;
 return `<div class="grid">
+${weightChart(k)}
 <div class="card" style="grid-column:1/-1"><h2>Weekly productivity</h2><div class="mut">Last 7 days: <b>${w1}%</b> average · ${diff>=0?'+':''}${diff} pts vs previous week</div>
 <div class="week" style="margin-top:12px">${wk.map(x=>`<div class="col"><div class="colbar"><i style="height:${score(x).p}%"></i></div><small>${fmtS(x)} ${score(x).p}%</small></div>`).join('')}</div></div>
-<div class="card"><h2>Last 30 days</h2><div class="cal">${m30.map(x=>{const p=score(x).p;return `<i title="${x}: ${p}%" style="background:${p?'var(--ac)':'var(--bd)'};opacity:${p?Math.max(.25,p/100):1}"></i>`}).join('')}</div></div>
+<div class="card"><h2>Last 30 days</h2><div class="cal">${m30.map(x=>{const p=score(x).p;return `<i title="${x}: ${p}%" onclick="view='today';go('${x}')" style="cursor:pointer;background:${p?'var(--ac)':'var(--bd)'};opacity:${p?Math.max(.25,p/100):1}"></i>`}).join('')}</div></div>
 <div class="card"><h2>Summary</h2>
 <div class="row"><span class="t">Habit completion (7 days)</span><b>${hcPct}%</b></div>
 <div class="row"><span class="t">Workout sessions (30 days)</span><b>${sessions}</b></div>
-<div class="row"><span class="t">Avg calories, logged days (7 days)</span><b>${avgKc} kcal</b></div></div><div class="card" style="grid-column:1/-1"><h2>Backup & restore</h2><div class="mut">Your data lives in this browser only. Generate a backup, copy it somewhere safe, and paste it back here to restore. Restoring replaces current data.</div><div class="row2" style="margin:8px 0"><button onclick="$('bk').value=JSON.stringify(S,null,2);$('st').textContent=''">Generate backup</button></div><textarea id="bk" style="min-height:120px;font-family:monospace;font-size:12px" placeholder="Backup text appears here"></textarea><div class="row2" style="margin-top:8px"><button class="p" onclick="restore()">Restore from text</button><span id="st" class="mut" style="color:#dc2626"></span></div></div>
+<div class="row"><span class="t">Avg calories, logged days (7 days)</span><b>${avgKc} kcal</b></div></div><div class="card" style="grid-column:1/-1"><h2>Backup & restore</h2><div class="mut">Your data lives in this browser only. Generate a backup, copy it somewhere safe, and paste it back here to restore. Restoring replaces current data.</div><div class="row2" style="margin:8px 0"><button onclick="downloadBackup()">Download backup file</button><button onclick="$('bk').value=JSON.stringify(S,null,2);$('st').textContent=''">Show backup text</button><button onclick="exportCSV()">Export CSV</button><label class="mut">Load file <input type="file" accept="application/json,.json" onchange="loadBackupFile(this)"></label></div><textarea id="bk" style="min-height:120px;font-family:monospace;font-size:12px" placeholder="Backup text appears here"></textarea><div class="row2" style="margin-top:8px"><button class="p" onclick="restore()">Restore from text</button><span id="st" class="mut" style="color:#dc2626"></span></div></div>
 </div>`}
 
 const LCATS=['AWS','Linux','Python','IT Support','Cloud Computing','Other'];
@@ -219,7 +220,7 @@ const wk=Array.from({length:7},(_,i)=>addDays(k,i-6));
 const weekH=wk.reduce((a,x)=>a+Object.values(rec(x).study||{}).reduce((b,v)=>b+ +v,0),0);
 const list=S.learn.map((s,i)=>{const pct=s.totalCh?Math.round(s.doneCh/s.totalCh*100):0;return `<div class="row" style="flex-wrap:wrap"><div class="t"><div><b>${esc(s.name)}</b> <span class="tag">${esc(s.cat)}</span></div><div class="mut">${s.doneCh}/${s.totalCh||'?'} chapters · goal ${s.goalH} h/week${s.notes?' · '+esc(s.notes):''}</div><div class="bar"><i style="width:${pct}%"></i></div></div><label class="mut">Hours today <input type="number" min="0" max="24" step="0.25" value="${st[s.id]||''}" style="width:80px" onchange="setStudy('${s.id}',this.value,'${k}')"></label><button onclick="bumpCh(${i},1)">+ chapter</button><button class="x" title="Remove" onclick="delSubj(${i})">✕</button></div>`}).join('')||'<div class="mut">No subjects yet. Add one below.</div>';
 return `<div class="grid"><div class="card" style="grid-column:1/-1"><div class="row2" style="justify-content:space-between"><h2 style="margin:0">Learning & career</h2><span class="mut">Study this week: <b>${weekH.toFixed(1)} h</b></span></div><div style="margin-top:10px">${list}</div>
-<form onsubmit="addSubj(event)" style="margin-top:12px"><input name="name" required maxlength="80" placeholder="Course or subject" style="flex:1;min-width:150px"><select name="cat">${LCATS.map(c=>`<option>${c}</option>`).join('')}</select><input name="total" type="number" min="0" placeholder="Chapters" style="width:100px"><input name="goal" type="number" min="0" step="0.5" placeholder="Goal h/week" style="width:120px"><input name="notes" maxlength="200" placeholder="Notes" style="flex:1;min-width:120px"><button class="p">Add subject</button></form></div></div>`}
+<form onsubmit="addSubj(event)" style="margin-top:12px"><input name="name" required maxlength="80" placeholder="Course or subject" style="flex:1;min-width:150px"><select name="cat">${LCATS.map(c=>`<option>${c}</option>`).join('')}</select><input name="total" type="number" min="0" placeholder="Chapters" style="width:100px"><input name="goal" type="number" min="0" step="0.5" placeholder="Goal h/week" style="width:120px"><input name="notes" maxlength="200" placeholder="Notes" style="flex:1;min-width:120px"><button class="p">Add subject</button></form></div>${certCard()}</div>`}
 function weightCard(k){const r=rec(k),pts=[];for(let i=29;i>=0;i--){const w=+rec(addDays(k,-i)).weight;if(w)pts.push(w)}
 const last=pts.length?pts[pts.length-1]:null,chg=pts.length>1?(pts[pts.length-1]-pts[0]).toFixed(1):null;
 return `<div class="card"><h2>Weight</h2><div class="big">${last??'—'}${last?' kg':''}</div><div class="mut">${chg!==null?`Change over logged days (30 days): ${chg>0?'+':''}${chg} kg`:'Log your weight to see the trend.'}</div><div class="row2" style="margin-top:10px"><label class="mut">Today <input type="number" step="0.1" min="0" value="${r.weight||''}" style="width:100px" onchange="setField('${k}','weight',this.value)"> kg</label></div></div>`}
@@ -257,6 +258,25 @@ else if(a>up&&coach.stage==='down'){coach.stage='up';coach.reps++;$('cnt').textC
 function stopCoach(){if(coach.reps>0)logCoach(true);coach.on=false;coach.stream?.getTracks().forEach(t=>t.stop());coach.stream=null;$('vid').srcObject=null;const c=$('cv');c.getContext('2d').clearRect(0,0,c.width,c.height);$('ex').disabled=false;coach.stage='';cmsg('Stopped.')}
 function logCoach(auto){if(!coach.reps)return;const ex=coach.ex,n=coach.reps;if(!S.workouts.includes(ex))S.workouts.push(ex);const r=dayRec(coach.day);r.work[ex]=(+r.work[ex]||0)+n;coach.reps=0;$('cnt').textContent='0';save();cmsg(`${auto?'Auto-logged':'Logged'} ${n} ${ex.toLowerCase()} to today`);render()}
 function resetCoach(){coach.reps=0;coach.stage='';$('cnt').textContent='0';cmsg('Reset')}
+function downloadBackup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:'application/json'}));a.download='life-tracker-backup-'+todayK()+'.json';a.click()}
+function loadBackupFile(input){const f=input.files[0];if(!f)return;f.text().then(t=>{$('bk').value=t;$('st').textContent='File loaded. Press Restore to apply it.'})}
+function exportCSV(){const rows=[['date','type','name','detail','done']];Object.keys(S.days).sort().forEach(d=>{const r=S.days[d];
+(r.tasks||[]).forEach(t=>rows.push([d,'task',t.title,t.cat+' / '+t.pri+(t.due?' / due '+t.due:''),t.done]));
+Object.entries(r.work||{}).forEach(([n,v])=>{if(+v>0)rows.push([d,'workout',n,v,true])});
+(r.meals||[]).forEach(m=>rows.push([d,'food',m.name,m.kcal+' kcal / '+m.prot+' g protein',true]));
+if(+r.weight)rows.push([d,'weight',r.weight,'kg',true])});
+const csv=rows.map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');
+const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='life-tracker-'+todayK()+'.csv';a.click()}
+function overdueCard(){const od=Object.values(S.days).flatMap(x=>(x.tasks||[]).filter(t=>t.due&&t.due<todayK()&&!t.done&&!t.moved).map(t=>t.title));
+return od.length?`<div class="card" style="grid-column:1/-1;border-color:#dc2626"><b>${od.length} overdue task(s):</b> ${od.slice(0,5).map(esc).join(', ')}${od.length>5?' …':''}</div>`:''}
+function weightChart(k){const pts=[];for(let i=29;i>=0;i--){const w=+rec(addDays(k,-i)).weight;if(w)pts.push([29-i,w])}
+if(pts.length<2)return `<div class="card" style="grid-column:1/-1"><h2>Weight trend</h2><div class="mut">Log at least two weigh-ins in 30 days to see a chart.</div></div>`;
+const ws=pts.map(p=>p[1]),mn=Math.min(...ws),mx=Math.max(...ws),lo=mn-1,hi=mx+1,W=600,H=160;
+const xy=pts.map(([i,w])=>[i/29*W,H-(w-lo)/(hi-lo)*H]);
+return `<div class="card" style="grid-column:1/-1"><h2>Weight trend (30 days)</h2><svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto"><polyline fill="none" stroke="var(--ac)" stroke-width="3" points="${xy.map(p=>p.map(v=>v.toFixed(1)).join(',')).join(' ')}"/>${xy.map(p=>`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="4" fill="var(--ac)"/>`).join('')}</svg><div class="mut">Lowest ${mn} kg · highest ${mx} kg</div></div>`}
+function certCard(){return `<div class="card" style="grid-column:1/-1"><h2>Certifications & projects</h2>${S.certs.map((c,i)=>`<div class="row"><div class="t"><b>${esc(c.name)}</b> <span class="tag">${esc(c.type)}</span><div class="mut">${esc(c.date||'')}${c.notes?' · '+esc(c.notes):''}</div></div><button class="x" onclick="delCert(${i})">✕</button></div>`).join('')||'<div class="mut">None yet.</div>'}<form onsubmit="addCert(event)" style="margin-top:10px"><input name="name" required maxlength="100" placeholder="Certification or project" style="flex:1;min-width:150px"><select name="type"><option>Certification</option><option>Project</option></select><input name="date" type="date"><input name="notes" maxlength="200" placeholder="Notes" style="flex:1;min-width:120px"><button class="p">Add</button></form></div>`}
+function addCert(e){e.preventDefault();const f=new FormData(e.target),name=String(f.get('name')||'').trim().slice(0,100);if(!name)return;S.certs.push({name,type:f.get('type'),date:f.get('date')||'',notes:String(f.get('notes')||'').trim().slice(0,200)});save();render()}
+function delCert(i){S.certs.splice(i,1);save();render()}
 function render(){const tabs=[['today','Today'],['tomorrow','Tomorrow'],['health','Health & Fitness'],['learn','Learning'],['progress','Progress']];
 const body={today:viewToday,tomorrow:viewTomorrow,health:viewHealth,learn:viewLearn,progress:viewProgress}[view](cur);
 const isToday=cur===todayK();
