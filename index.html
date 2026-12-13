@@ -136,7 +136,7 @@ function addWorkout(e){e.preventDefault();const v=String(new FormData(e.target).
 function delWorkout(i){S.workouts.splice(i,1);save();render()}
 
 /* Views */
-function viewToday(k){const r=rec(k),s=score(k),tom=addDays(k,1),t2=rec(tom);
+function viewToday(k){if(k===todayK())autoPlanFor(k);const r=rec(k),s=score(k),tom=addDays(k,1),t2=rec(tom);
 const left=r.tasks.filter(t=>!t.done&&!t.moved).length+S.habits.filter(h=>!r.habits[h]).length;
 const ws=S.workouts.filter(w=>+r.work[w]>0).length;
 const hour=new Date().getHours(),greet=k===todayK()?(hour<12?'Good morning':hour<18?'Good afternoon':'Good evening'):'Reviewing this day';
@@ -157,7 +157,7 @@ ${t2.tasks.map(t=>`<div class="row"><span class="t">${esc(t.title)}</span><span 
 <div class="card" style="grid-column:1/-1"><h2>Day notes & reflection</h2><textarea onchange="setField('${k}','notes',this.value)">${esc(r.notes)}</textarea></div>
 </div>`}
 
-function viewTomorrow(k){const tom=addDays(k,1),r=rec(k),t2=rec(tom),done=r.tasks.filter(t=>t.done),pend=r.tasks.filter(t=>!t.done&&!t.moved);
+function viewTomorrow(k){const tom=addDays(k,1);autoPlanFor(tom);const r=rec(k),t2=rec(tom),done=r.tasks.filter(t=>t.done),pend=r.tasks.filter(t=>!t.done&&!t.moved);
 const li=a=>a.length?a.map(t=>`<div>• ${esc(t.title)}</div>`).join(''):'<div class="mut">None</div>';
 return `<div class="grid">
 <div class="card" style="grid-column:1/-1"><div class="top" style="margin:0"><h2>Prepare Tomorrow</h2><button class="p" onclick="prep=!prep;render()">${prep?'Hide summary':'Prepare Tomorrow'}</button></div>
@@ -277,6 +277,15 @@ return `<div class="card" style="grid-column:1/-1"><h2>Weight trend (30 days)</h
 function certCard(){return `<div class="card" style="grid-column:1/-1"><h2>Certifications & projects</h2>${S.certs.map((c,i)=>`<div class="row"><div class="t"><b>${esc(c.name)}</b> <span class="tag">${esc(c.type)}</span><div class="mut">${esc(c.date||'')}${c.notes?' · '+esc(c.notes):''}</div></div><button class="x" onclick="delCert(${i})">✕</button></div>`).join('')||'<div class="mut">None yet.</div>'}<form onsubmit="addCert(event)" style="margin-top:10px"><input name="name" required maxlength="100" placeholder="Certification or project" style="flex:1;min-width:150px"><select name="type"><option>Certification</option><option>Project</option></select><input name="date" type="date"><input name="notes" maxlength="200" placeholder="Notes" style="flex:1;min-width:120px"><button class="p">Add</button></form></div>`}
 function addCert(e){e.preventDefault();const f=new FormData(e.target),name=String(f.get('name')||'').trim().slice(0,100);if(!name)return;S.certs.push({name,type:f.get('type'),date:f.get('date')||'',notes:String(f.get('notes')||'').trim().slice(0,200)});save();render()}
 function delCert(i){S.certs.splice(i,1);save();render()}
+function autoPlanFor(day){const r=dayRec(day);if(r.autoPlanned||!S.workouts.length)return;
+if(r.tasks.some(t=>t.cat==='Fitness'&&!t.moved))return;
+const busy=[1,2,3].every(i=>Object.values(rec(addDays(day,-i)).work||{}).some(v=>+v>0));
+if(busy){r.tasks.push({id:newId(),done:false,moved:false,title:'Recovery: 20 min walk and stretching',cat:'Fitness',pri:'Low',time:'',due:'',notes:'Auto-planned: you trained three days in a row.'})}
+else{const past=Array.from({length:14},(_,i)=>addDays(day,-i-1));
+const ranked=S.workouts.map(w=>[w,past.filter(d=>+(rec(d).work||{})[w]>0).length]).sort((a,b)=>a[1]-b[1]);
+const pick=ranked.slice(0,3).map(x=>x[0]);
+r.tasks.push({id:newId(),done:false,moved:false,title:'Workout: '+pick.join(', '),cat:'Fitness',pri:'High',time:'',due:'',notes:'Auto-planned: your least-practised exercises over the last 14 days.'})}
+r.autoPlanned=true;save()}
 function render(){const tabs=[['today','Today'],['tomorrow','Tomorrow'],['health','Health & Fitness'],['learn','Learning'],['progress','Progress']];
 const body={today:viewToday,tomorrow:viewTomorrow,health:viewHealth,learn:viewLearn,progress:viewProgress}[view](cur);
 const isToday=cur===todayK();
