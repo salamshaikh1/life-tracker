@@ -142,7 +142,7 @@ const left=r.tasks.filter(t=>!t.done&&!t.moved).length+S.habits.filter(h=>!r.hab
 const ws=S.workouts.filter(w=>+r.work[w]>0).length;
 const hour=new Date().getHours(),greet=k===todayK()?(hour<12?'Good morning':hour<18?'Good afternoon':'Good evening'):'Reviewing this day';
 return `<div class="grid">${overdueCard()}
-<div class="card"><div class="mut">${greet}</div><div class="big">${s.p}%</div><div class="bar"><i style="width:${s.p}%"></i></div><p>${MSG(s.p)}</p><div class="mut">${s.done} of ${s.items} tasks and habits completed</div></div>
+<div class="card"><div class="mut">${greet}${S.name?', '+esc(S.name):''}</div><div class="big">${s.p}%</div><div class="bar"><i style="width:${s.p}%"></i></div><p>${MSG(s.p)}</p><div class="mut">${s.done} of ${s.items} tasks and habits completed</div></div>
 <div class="card"><h2>At a glance</h2>
 <div class="row"><span class="t">Tasks completed</span><b>${r.tasks.filter(t=>t.done).length}</b></div>
 <div class="row"><span class="t">Remaining</span><b>${left}</b></div>
@@ -204,7 +204,7 @@ const sessions=m30.filter(x=>Object.values(rec(x).work).some(v=>+v>0)).length;
 const kd=wk.filter(x=>rec(x).meals.length);
 const avgKc=kd.length?Math.round(kd.reduce((a,x)=>a+rec(x).meals.reduce((b,m)=>b+m.kcal,0),0)/kd.length):0;
 return `<div class="grid">
-${recordsCard(k)}${insightsCard(k)}${habitHeat(k)}${weightChart(k)}
+${settingsCard(k)}${exChart()}${historyCard(k)}${recordsCard(k)}${insightsCard(k)}${habitHeat(k)}${weightChart(k)}
 <div class="card" style="grid-column:1/-1"><h2>Weekly productivity</h2><div class="mut">Last 7 days: <b>${w1}%</b> average · ${diff>=0?'+':''}${diff} pts vs previous week</div>
 <div class="week" style="margin-top:12px">${wk.map(x=>`<div class="col"><div class="colbar"><i style="height:${score(x).p}%"></i></div><small>${fmtS(x)} ${score(x).p}%</small></div>`).join('')}</div></div>
 <div class="card"><h2>Last 30 days</h2><div class="cal">${m30.map(x=>{const p=score(x).p;return `<i title="${x}: ${p}%" onclick="view='today';go('${x}')" style="cursor:pointer;background:${p?'var(--ac)':'var(--bd)'};opacity:${p?Math.max(.25,p/100):1}"></i>`}).join('')}</div></div>
@@ -389,6 +389,24 @@ function stopRest(done){clearInterval(rest.iv);rest.iv=null;rest.end=0;
 if(done){try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}
 if(typeof Notification!=='undefined'&&Notification.permission==='granted')new Notification('Rest over',{body:'Start your next set.'})}
 render()}
+let chartEx='',wipeArm=0;
+function exChart(){const names=Object.keys(prs());if(!names.length)return '<div class="card" style="grid-column:1/-1"><h2>Exercise progress</h2><div class="mut">Log an exercise to see its chart.</div></div>';
+if(!names.includes(chartEx))chartEx=names[0];
+const pts=Object.keys(S.days).sort().filter(d=>+(S.days[d].work||{})[chartEx]>0).map(d=>+S.days[d].work[chartEx]);
+const W=600,H=160,mx=Math.max(...pts),mn=Math.min(...pts,0);
+const xy=pts.map((v,i)=>[pts.length>1?i/(pts.length-1)*W:W/2,H-(v-mn)/((mx-mn)||1)*H]);
+return `<div class="card" style="grid-column:1/-1"><div class="row2" style="justify-content:space-between"><h2 style="margin:0">Exercise progress</h2><select onchange="chartEx=this.value;render()">${names.map(n=>`<option ${n===chartEx?'selected':''}>${esc(n)}</option>`).join('')}</select></div>${pts.length>1?`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;margin-top:10px"><polyline fill="none" stroke="var(--ac)" stroke-width="3" points="${xy.map(p=>p.map(v=>v.toFixed(1)).join(',')).join(' ')}"/>${xy.map(p=>`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="4" fill="var(--ac)"/>`).join('')}</svg>`:'<div class="mut" style="margin-top:8px">Log at least two sessions to see the trend.</div>'}<div class="mut">Best ${mx} · sessions ${pts.length}</div></div>`}
+function historyCard(k){const days=Object.keys(S.days).filter(d=>d<=k&&Object.values(S.days[d].work||{}).some(v=>+v>0)).sort().reverse().slice(0,14);
+return `<div class="card" style="grid-column:1/-1"><h2>Workout history (last 14 workout days)</h2>${days.map(d=>`<div class="row" style="flex-wrap:wrap"><span class="t"><b>${fmt(d)}</b> <span class="mut">${Object.entries(S.days[d].work).filter(([,v])=>+v>0).map(([n,v])=>esc(n)+' '+v).join(' · ')}</span></span><button onclick="view='today';go('${d}')">Open</button></div>`).join('')||'<div class="mut">No workouts logged yet.</div>'}</div>`}
+function setName(v){S.name=String(v).trim().slice(0,30);save();render()}
+function wipeDay(k){if(!wipeArm||Date.now()-wipeArm>8000){wipeArm=Date.now();render();return}delete S.days[k];wipeArm=0;save();render()}
+function wipeAll(){if(($('wipeTxt')||{}).value!=='DELETE'){const st=$('st');if(st)st.textContent='Type DELETE in the box first.';return}localStorage.removeItem(KEY);location.reload()}
+function settingsCard(k){const armed=wipeArm&&Date.now()-wipeArm<=8000;
+return `<div class="card" style="grid-column:1/-1"><h2>Settings & data</h2>
+<div class="row2"><label class="mut">Your name <input value="${esc(S.name||'')}" maxlength="30" style="width:180px" onchange="setName(this.value)"></label></div>
+<div class="row2" style="margin-top:10px"><button onclick="wipeDay('${k}')" style="color:#dc2626">${armed?'Click again to clear this day':"Clear this day's entries"}</button></div>
+<div class="row2" style="margin-top:10px"><input id="wipeTxt" placeholder="Type DELETE to erase all data" style="width:220px"><button onclick="wipeAll()" style="color:#dc2626">Erase all data</button><span id="st" class="mut"></span></div>
+<div class="mut" style="margin-top:6px">Erasing removes everything stored in this browser. Download a backup first.</div></div>`}
 function render(){const tabs=[['today','Today'],['tomorrow','Tomorrow'],['health','Health & Fitness'],['learn','Learning'],['progress','Progress']];
 const body={today:viewToday,tomorrow:viewTomorrow,health:viewHealth,learn:viewLearn,progress:viewProgress}[view](cur);
 const isToday=cur===todayK();
