@@ -66,7 +66,7 @@ const CATS=['Personal','Fitness','Work','Learning','Health','Finance','Family','
 const MEALS=['Breakfast','Lunch','Evening snacks','Dinner'];
 const PRI={High:'#dc2626',Medium:'#d97706',Low:'#16a34a'};
 const KEY='life-tracker-v1';
-const DEF={habits:['Wake up on time','Drink 2–3 L water','Exercise','Eat healthy','Meet protein target','Study 2 hours','Learn something new','Avoid unnecessary screen time','Sleep on time'],workouts:['Push-ups','Squats','Lunges','Plank','Crunches','Leg raises','Jumping jacks','Walking','Stretching'],goals:{kcal:2000,protein:120,water:2500},days:{},theme:'',learn:[],routines:[],certs:[],remind:true};
+const DEF={habits:['Wake up on time','Drink 2–3 L water','Exercise','Eat healthy','Meet protein target','Study 2 hours','Learn something new','Avoid unnecessary screen time','Sleep on time'],workouts:['Push-ups','Squats','Lunges','Plank','Crunches','Leg raises','Jumping jacks','Walking','Stretching'],goals:{kcal:2000,protein:120,water:2500},days:{},theme:'',learn:[],routines:[],certs:[],favs:[],remind:true};
 let S=DEF;
 try{S=Object.assign(DEF,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
 if(S.theme)document.documentElement.dataset.theme=S.theme;
@@ -100,6 +100,7 @@ function taskForm(k){const et=editId&&rec(k).tasks.find(t=>t.id===editId);return
 <input name="time" type="time" value="${esc(et?.time)}">
 <label class="mut">Due <input name="due" type="date" value="${esc(et?.due)}"></label>
 <input name="notes" maxlength="500" placeholder="Notes" value="${esc(et?.notes)}" style="flex:1;min-width:120px">
+<select name="rep" title="Repeat"><option value="" ${!et?.rep?'selected':''}>Once</option><option value="daily" ${et?.rep==='daily'?'selected':''}>Daily</option><option value="weekdays" ${et?.rep==='weekdays'?'selected':''}>Weekdays</option></select>
 <button class="p">${et?'Save':'Add task'}</button>${et?'<button type="button" onclick="cancelEdit()">Cancel</button>':''}
 </form>`}
 function taskList(k){return rec(k).tasks.map(t=>`<div class="row ${t.done?'done':''}" style="${t.moved?'opacity:.45':''}">
@@ -107,7 +108,7 @@ function taskList(k){return rec(k).tasks.map(t=>`<div class="row ${t.done?'done'
 <div class="t"><div>${esc(t.title)} <span class="mut">· ${esc(t.cat)}</span> <span style="color:${PRI[t.pri]};font-size:12px">● ${esc(t.pri)}</span> ${t.time?`<span class="mut">${esc(t.time)}</span>`:''} ${t.due?`<span class="mut" style="color:${!t.done&&t.due<todayK()?'#dc2626':'inherit'}">due ${esc(t.due)}</span>`:''} ${t.moved?'<span class="mut">(moved)</span>':''}</div>${t.notes?`<div class="mut">${esc(t.notes)}</div>`:''}</div>
 <button class="x" title="Edit" onclick="editTask('${t.id}')">✎</button><button class="x" title="Delete" onclick="delTask('${t.id}','${k}')">✕</button></div>`).join('')||'<div class="mut">No tasks yet.</div>'}
 function saveTask(e,k){e.preventDefault();const f=new FormData(e.target),title=String(f.get('title')||'').trim();if(!title)return;
-const v={title:title.slice(0,200),cat:f.get('cat'),pri:f.get('pri'),time:f.get('time')||'',due:f.get('due')||'',notes:String(f.get('notes')||'').trim().slice(0,500)};
+const v={title:title.slice(0,200),cat:f.get('cat'),pri:f.get('pri'),time:f.get('time')||'',due:f.get('due')||'',rep:f.get('rep')||'',notes:String(f.get('notes')||'').trim().slice(0,500)};
 const r=dayRec(k),et=editId&&r.tasks.find(t=>t.id===editId);
 if(et)Object.assign(et,v);else r.tasks.push({id:newId(),done:false,moved:false,...v});
 editId=null;save();render()}
@@ -136,7 +137,7 @@ function addWorkout(e){e.preventDefault();const v=String(new FormData(e.target).
 function delWorkout(i){S.workouts.splice(i,1);save();render()}
 
 /* Views */
-function viewToday(k){if(k===todayK())autoPlanFor(k);const r=rec(k),s=score(k),tom=addDays(k,1),t2=rec(tom);
+function viewToday(k){if(k===todayK()){ensureRepeats(k);autoPlanFor(k)}const r=rec(k),s=score(k),tom=addDays(k,1),t2=rec(tom);
 const left=r.tasks.filter(t=>!t.done&&!t.moved).length+S.habits.filter(h=>!r.habits[h]).length;
 const ws=S.workouts.filter(w=>+r.work[w]>0).length;
 const hour=new Date().getHours(),greet=k===todayK()?(hour<12?'Good morning':hour<18?'Good afternoon':'Good evening'):'Reviewing this day';
@@ -157,7 +158,7 @@ ${t2.tasks.map(t=>`<div class="row"><span class="t">${esc(t.title)}</span><span 
 <div class="card" style="grid-column:1/-1"><h2>Day notes & reflection</h2><textarea onchange="setField('${k}','notes',this.value)">${esc(r.notes)}</textarea></div>
 </div>`}
 
-function viewTomorrow(k){const tom=addDays(k,1);autoPlanFor(tom);const r=rec(k),t2=rec(tom),done=r.tasks.filter(t=>t.done),pend=r.tasks.filter(t=>!t.done&&!t.moved);
+function viewTomorrow(k){const tom=addDays(k,1);ensureRepeats(tom);autoPlanFor(tom);const r=rec(k),t2=rec(tom),done=r.tasks.filter(t=>t.done),pend=r.tasks.filter(t=>!t.done&&!t.moved);
 const li=a=>a.length?a.map(t=>`<div>• ${esc(t.title)}</div>`).join(''):'<div class="mut">None</div>';
 return `<div class="grid">
 <div class="card" style="grid-column:1/-1"><div class="top" style="margin:0"><h2>Prepare Tomorrow</h2><button class="p" onclick="prep=!prep;render()">${prep?'Hide summary':'Prepare Tomorrow'}</button></div>
@@ -182,6 +183,8 @@ return `<div class="grid">
 <div class="card"><h2>Diet</h2>${bar('Calories',kc,g.kcal,'kcal')}${bar('Protein',pr,g.protein,'g')}
 <div class="mut" style="margin-bottom:8px">Goals: <input type="number" min="0" value="${g.kcal}" style="width:90px" onchange="setGoal('kcal',this.value)"> kcal · <input type="number" min="0" value="${g.protein}" style="width:70px" onchange="setGoal('protein',this.value)"> g protein</div>
 ${r.meals.map((m,i)=>`<div class="row"><div class="t">${esc(m.meal)}: ${esc(m.name)} ${m.qty?`<span class="mut">(${esc(m.qty)})</span>`:''}<div class="mut">${m.kcal} kcal · ${m.prot} g protein</div></div><button class="x" onclick="delMeal(${i},'${k}')">✕</button></div>`).join('')||'<div class="mut">No food logged today.</div>'}
+<div class="row2" style="margin-top:10px"><select id="fm">${MEALS.map(m=>`<option>${m}</option>`).join('')}</select>${S.favs.map((f,i)=>`<button onclick="useFav(${i},'${k}')">+ ${esc(f.name)} (${f.kcal} kcal)</button><button class="x" title="Remove favourite" onclick="delFav(${i})">✕</button>`).join('')||'<span class="mut">No favourites yet. Save one below.</span>'}</div>
+<form onsubmit="addFav(event)" style="margin-top:8px"><input name="name" required maxlength="60" placeholder="Favourite food" style="flex:1;min-width:120px"><input name="kcal" type="number" min="0" placeholder="kcal" style="width:80px"><input name="prot" type="number" min="0" placeholder="Protein g" style="width:95px"><button>Save favourite</button></form>
 <form onsubmit="addMeal(event,'${k}')" style="margin-top:10px"><select name="meal">${MEALS.map(m=>`<option>${m}</option>`).join('')}</select><input name="name" required maxlength="120" placeholder="Food" style="flex:1;min-width:120px"><input name="qty" maxlength="40" placeholder="Qty" style="width:80px"><input name="kcal" type="number" min="0" placeholder="kcal" style="width:80px"><input name="prot" type="number" min="0" placeholder="Protein g" style="width:95px"><button class="p">Add</button></form></div>
 ${weightCard(k)}
 ${coachCard(k)}
@@ -309,6 +312,13 @@ function stopPomo(done){clearInterval(pomoIv);pomoIv=null;const ran=pomo.running
 if(done&&ran){const r=dayRec(todayK());r.study[pomo.subj]=Math.round(((+r.study[pomo.subj]||0)+25/60)*100)/100;
 if(typeof Notification!=='undefined'&&Notification.permission==='granted')new Notification('Focus session complete',{body:'25 minutes added to your study log.'})}
 save();render()}
+function useFav(i,k){const f=S.favs[i];if(!f)return;dayRec(k).meals.push({id:newId(),meal:$('fm').value,name:f.name,qty:'1 serving',kcal:f.kcal,prot:f.prot});save();render()}
+function addFav(e){e.preventDefault();const f=new FormData(e.target),name=String(f.get('name')||'').trim().slice(0,60);if(!name)return;S.favs.push({name,kcal:Math.max(0,Math.min(5000,+f.get('kcal')||0)),prot:Math.max(0,Math.min(500,+f.get('prot')||0))});save();render()}
+function delFav(i){S.favs.splice(i,1);save();render()}
+function ensureRepeats(day){const r=dayRec(day),wd=new Date(day+'T12:00:00').getDay(),weekend=wd===0||wd===6;let ch=false;
+Object.entries(S.days).forEach(([d,x])=>{if(d>=day)return;(x.tasks||[]).forEach(t=>{if(!t.rep||t.repOf)return;if(t.rep==='weekdays'&&weekend)return;
+if(r.tasks.some(y=>y.repOf===t.id))return;r.tasks.push({...t,id:newId(),done:false,moved:false,repOf:t.id});ch=true})});
+if(ch)save()}
 function render(){const tabs=[['today','Today'],['tomorrow','Tomorrow'],['health','Health & Fitness'],['learn','Learning'],['progress','Progress']];
 const body={today:viewToday,tomorrow:viewTomorrow,health:viewHealth,learn:viewLearn,progress:viewProgress}[view](cur);
 const isToday=cur===todayK();
