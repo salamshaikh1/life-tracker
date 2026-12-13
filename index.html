@@ -200,7 +200,7 @@ const sessions=m30.filter(x=>Object.values(rec(x).work).some(v=>+v>0)).length;
 const kd=wk.filter(x=>rec(x).meals.length);
 const avgKc=kd.length?Math.round(kd.reduce((a,x)=>a+rec(x).meals.reduce((b,m)=>b+m.kcal,0),0)/kd.length):0;
 return `<div class="grid">
-${weightChart(k)}
+${insightsCard(k)}${habitHeat(k)}${weightChart(k)}
 <div class="card" style="grid-column:1/-1"><h2>Weekly productivity</h2><div class="mut">Last 7 days: <b>${w1}%</b> average · ${diff>=0?'+':''}${diff} pts vs previous week</div>
 <div class="week" style="margin-top:12px">${wk.map(x=>`<div class="col"><div class="colbar"><i style="height:${score(x).p}%"></i></div><small>${fmtS(x)} ${score(x).p}%</small></div>`).join('')}</div></div>
 <div class="card"><h2>Last 30 days</h2><div class="cal">${m30.map(x=>{const p=score(x).p;return `<i title="${x}: ${p}%" onclick="view='today';go('${x}')" style="cursor:pointer;background:${p?'var(--ac)':'var(--bd)'};opacity:${p?Math.max(.25,p/100):1}"></i>`}).join('')}</div></div>
@@ -220,7 +220,7 @@ const wk=Array.from({length:7},(_,i)=>addDays(k,i-6));
 const weekH=wk.reduce((a,x)=>a+Object.values(rec(x).study||{}).reduce((b,v)=>b+ +v,0),0);
 const list=S.learn.map((s,i)=>{const pct=s.totalCh?Math.round(s.doneCh/s.totalCh*100):0;return `<div class="row" style="flex-wrap:wrap"><div class="t"><div><b>${esc(s.name)}</b> <span class="tag">${esc(s.cat)}</span></div><div class="mut">${s.doneCh}/${s.totalCh||'?'} chapters · goal ${s.goalH} h/week${s.notes?' · '+esc(s.notes):''}</div><div class="bar"><i style="width:${pct}%"></i></div></div><label class="mut">Hours today <input type="number" min="0" max="24" step="0.25" value="${st[s.id]||''}" style="width:80px" onchange="setStudy('${s.id}',this.value,'${k}')"></label><button onclick="bumpCh(${i},1)">+ chapter</button><button class="x" title="Remove" onclick="delSubj(${i})">✕</button></div>`}).join('')||'<div class="mut">No subjects yet. Add one below.</div>';
 return `<div class="grid"><div class="card" style="grid-column:1/-1"><div class="row2" style="justify-content:space-between"><h2 style="margin:0">Learning & career</h2><span class="mut">Study this week: <b>${weekH.toFixed(1)} h</b></span></div><div style="margin-top:10px">${list}</div>
-<form onsubmit="addSubj(event)" style="margin-top:12px"><input name="name" required maxlength="80" placeholder="Course or subject" style="flex:1;min-width:150px"><select name="cat">${LCATS.map(c=>`<option>${c}</option>`).join('')}</select><input name="total" type="number" min="0" placeholder="Chapters" style="width:100px"><input name="goal" type="number" min="0" step="0.5" placeholder="Goal h/week" style="width:120px"><input name="notes" maxlength="200" placeholder="Notes" style="flex:1;min-width:120px"><button class="p">Add subject</button></form></div>${certCard()}</div>`}
+<form onsubmit="addSubj(event)" style="margin-top:12px"><input name="name" required maxlength="80" placeholder="Course or subject" style="flex:1;min-width:150px"><select name="cat">${LCATS.map(c=>`<option>${c}</option>`).join('')}</select><input name="total" type="number" min="0" placeholder="Chapters" style="width:100px"><input name="goal" type="number" min="0" step="0.5" placeholder="Goal h/week" style="width:120px"><input name="notes" maxlength="200" placeholder="Notes" style="flex:1;min-width:120px"><button class="p">Add subject</button></form></div>${pomoCard()}${certCard()}</div>`}
 function weightCard(k){const r=rec(k),pts=[];for(let i=29;i>=0;i--){const w=+rec(addDays(k,-i)).weight;if(w)pts.push(w)}
 const last=pts.length?pts[pts.length-1]:null,chg=pts.length>1?(pts[pts.length-1]-pts[0]).toFixed(1):null;
 return `<div class="card"><h2>Weight</h2><div class="big">${last??'—'}${last?' kg':''}</div><div class="mut">${chg!==null?`Change over logged days (30 days): ${chg>0?'+':''}${chg} kg`:'Log your weight to see the trend.'}</div><div class="row2" style="margin-top:10px"><label class="mut">Today <input type="number" step="0.1" min="0" value="${r.weight||''}" style="width:100px" onchange="setField('${k}','weight',this.value)"> kg</label></div></div>`}
@@ -286,6 +286,29 @@ const ranked=S.workouts.map(w=>[w,past.filter(d=>+(rec(d).work||{})[w]>0).length
 const pick=ranked.slice(0,3).map(x=>x[0]);
 r.tasks.push({id:newId(),done:false,moved:false,title:'Workout: '+pick.join(', '),cat:'Fitness',pri:'High',time:'',due:'',notes:'Auto-planned: your least-practised exercises over the last 14 days.'})}
 r.autoPlanned=true;save()}
+function insightsCard(k){const wk=Array.from({length:7},(_,i)=>addDays(k,i-6)),pv=Array.from({length:7},(_,i)=>addDays(k,i-13));
+const sc=d=>score(d).p,lines=[];
+const hab=S.habits.map(h=>[h,wk.filter(d=>rec(d).habits[h]).length]).sort((a,b)=>a[1]-b[1]);
+if(hab.length)lines.push(`Weakest habit this week: <b>${esc(hab[0][0])}</b> (${hab[0][1]}/7 days).`);
+const ex=arr=>arr.reduce((a,d)=>a+Object.values(rec(d).work||{}).filter(v=>+v>0).length,0);
+lines.push(`Exercises completed: ${ex(wk)} this week, ${ex(pv)} last week.`);
+const wkP=wk.reduce((a,d)=>a+sc(d),0)/7,pvP=pv.reduce((a,d)=>a+sc(d),0)/7;
+lines.push(wkP>=pvP?`Productivity is up ${Math.round(wkP-pvP)} points on last week. Keep it going.`:`Productivity is down ${Math.round(pvP-wkP)} points on last week. Aim for one small win tomorrow.`);
+const best=wk.reduce((a,b)=>sc(b)>sc(a)?b:a);
+lines.push(`Best day this week: ${fmtS(best)} at ${sc(best)}%.`);
+return `<div class="card" style="grid-column:1/-1"><h2>Weekly insights</h2><ul style="margin:0;padding-left:18px">${lines.map(l=>`<li>${l}</li>`).join('')}</ul></div>`}
+function habitHeat(k){const days=Array.from({length:30},(_,i)=>addDays(k,i-29));if(!S.habits.length)return '';
+return `<div class="card" style="grid-column:1/-1"><h2>Habit consistency (30 days)</h2>${S.habits.map(h=>{const n=days.filter(d=>rec(d).habits[h]).length;return `<div style="margin:8px 0"><div class="row" style="padding:0;border:0"><span class="t">${esc(h)}</span><b>${Math.round(n/30*100)}%</b></div><div class="cal" style="grid-template-columns:repeat(30,1fr);gap:3px">${days.map(d=>`<i title="${d}" style="background:${rec(d).habits[h]?'var(--ac)':'var(--bd)'};border-radius:3px"></i>`).join('')}</div></div>`}).join('')}</div>`}
+const pomo={end:0,subj:'',running:false};let pomoIv=null;
+const fmtT=s=>`${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+function pomoCard(){const left=pomo.running?Math.max(0,Math.ceil((pomo.end-Date.now())/1000)):0;
+return `<div class="card" style="grid-column:1/-1"><h2>Focus timer (25 min)</h2><div class="row2"><select id="ps">${S.learn.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')||'<option value="">Add a subject first</option>'}</select><b id="pt" style="font-size:24px">${pomo.running?fmtT(left):'25:00'}</b><button class="p" onclick="startPomo()" ${pomo.running||!S.learn.length?'disabled':''}>Start</button><button onclick="stopPomo(false)">Stop</button></div><div class="mut">Finishing a full session adds 25 minutes to that subject for today. The timer restarts if the page reloads.</div></div>`}
+function startPomo(){const id=$('ps')?.value;if(!id)return;pomo.subj=id;pomo.end=Date.now()+25*60*1000;pomo.running=true;clearInterval(pomoIv);pomoIv=setInterval(tickPomo,1000);render()}
+function tickPomo(){const left=Math.ceil((pomo.end-Date.now())/1000);if(left<=0){stopPomo(true);return}const el=$('pt');if(el)el.textContent=fmtT(left)}
+function stopPomo(done){clearInterval(pomoIv);pomoIv=null;const ran=pomo.running;pomo.running=false;
+if(done&&ran){const r=dayRec(todayK());r.study[pomo.subj]=Math.round(((+r.study[pomo.subj]||0)+25/60)*100)/100;
+if(typeof Notification!=='undefined'&&Notification.permission==='granted')new Notification('Focus session complete',{body:'25 minutes added to your study log.'})}
+save();render()}
 function render(){const tabs=[['today','Today'],['tomorrow','Tomorrow'],['health','Health & Fitness'],['learn','Learning'],['progress','Progress']];
 const body={today:viewToday,tomorrow:viewTomorrow,health:viewHealth,learn:viewLearn,progress:viewProgress}[view](cur);
 const isToday=cur===todayK();
